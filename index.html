@@ -117,6 +117,9 @@ nav.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2
 .scanbtn{min-height:64px;font-size:18px;width:100%}
 .scanbtn svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .empty{border:1.5px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted)}
+.irr{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 14px}
+.irr summary{font-weight:700;cursor:pointer;min-height:40px;display:flex;align-items:center}
+.irr .kv{margin-top:8px}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
 </style>
 
@@ -138,6 +141,12 @@ const newSid=()=>'SESS-'+Array.from({length:8},()=>String.fromCharCode(65+Math.f
 const phases=()=>PHASES.concat([...new Set(D.acts.map(a=>a.phase))].filter(p=>p&&!PHASES.includes(p)));
 const PAUSE=['Break','Lunch','End of Day','Equipment','Other'];
 const SEV=['Low','Moderate','High','Critical'];
+// QR plaque gate: printed bed tags read 'NGQR-GH-*'. A Start action is only enabled once the worker has scanned
+// the plaque on THIS bed; the scan is single-use (cleared once it starts a task) and expires after 15 minutes.
+const PLAQUE_RE=/^NGQR-GH-/i;
+const SCAN_TTL_MS=15*60*1000;
+// Activities this counts as nutrient/fertigation work, for the manual 'Log fertigation' action on the task card.
+const FERT_RE=/fert|nutri|feed/i;
 const ISSUE_CATS=['Equipment failure','Safety concern','Blocked bed','Irrigation / fertigation','Climate control','Supplies'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -150,8 +159,8 @@ const bayBy=id=>D.bays.find(b=>b.id===id);
    their own key (ghw.v2.<id>) so accounts never overwrite each other.
    "Keep me signed in on this device" also stores the sign-in in localStorage, so a closed tab reopens signed in. */
 const AUTH='ghw.auth', DKEY=id=>'ghw.v2.'+id;
-let S={user:null,token:null,sessions:[],cohorts:{},log:[],scouts:[],issues:[],handed:[],queue:[],ref:null,seeded:{}};
-let ui={tab:'today',bay:'GH-1',bed:null,q:'',scout:null,issue:null,online:navigator.onLine,remember:false};
+let S={user:null,token:null,sessions:[],cohorts:{},log:[],scouts:[],issues:[],fertLogs:[],handed:[],queue:[],ref:null,seeded:{}};
+let ui={tab:'today',bay:'GH-1',bed:null,q:'',scout:null,issue:null,online:navigator.onLine,remember:false,scan:null};
 function readAuth(){
   try{const a=JSON.parse(sessionStorage.getItem(AUTH)||'null');if(a&&a.token&&a.user)return a}catch(e){}
   try{const a=JSON.parse(localStorage.getItem(AUTH)||'null');if(a&&a.token&&a.user)return a}catch(e){}
@@ -169,12 +178,13 @@ function clearAuth(){
 function loadData(id){
   let d={};try{d=JSON.parse(localStorage.getItem(DKEY(id))||'{}')||{}}catch(e){}
   S.sessions=(d.sessions||[]).filter(s=>!s.demo);S.cohorts=d.cohorts||{};S.log=d.log||[];S.scouts=d.scouts||[];S.issues=d.issues||[];
+  S.fertLogs=d.fertLogs||[];
   S.handed=d.handed||[];S.queue=d.queue||[];S.ref=d.ref||null;
   if(S.ref)Object.assign(D,S.ref);
 }
 function save(){
   if(!S.user)return;
-  try{localStorage.setItem(DKEY(S.user.id),JSON.stringify({sessions:S.sessions,cohorts:S.cohorts,log:S.log,scouts:S.scouts,issues:S.issues,handed:S.handed,queue:S.queue,ref:S.ref}))}catch(e){}
+  try{localStorage.setItem(DKEY(S.user.id),JSON.stringify({sessions:S.sessions,cohorts:S.cohorts,log:S.log,scouts:S.scouts,issues:S.issues,fertLogs:S.fertLogs,handed:S.handed,queue:S.queue,ref:S.ref}))}catch(e){}
 }
 // One-time move of unsynced work saved by the older single-account version (ghw.v1) into each worker's own store.
 (function migrateV1(){
@@ -211,7 +221,7 @@ function raHtml(s){
 /* ---------- ui helpers ---------- */
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
 function openSheet(html){const s=$('#sheet');s.innerHTML='<div class="sheet" role="dialog" aria-modal="true">'+html+'</div>';s.hidden=false}
-function closeSheet(){stopScan();$('#sheet').hidden=true;$('#sheet').innerHTML='';sh=null}
+function closeSheet(){stopScan();gate=null;$('#sheet').hidden=true;$('#sheet').innerHTML='';sh=null}
 let sh=null; // sheet working state
 const ICON={
  today:'<svg viewBox="0 0 24 24"><path d="M4 12l8-8 8 8M6 10v10h12V10"/></svg>',
@@ -237,7 +247,7 @@ function todayView(){
   let h=`<div><div class="eyebrow">${new Date().toLocaleDateString([], {weekday:'long',month:'short',day:'numeric'})}</div><h1>${g}, ${esc(u.name.split(' ')[0])}</h1></div>`;
   if(cur)h+=`<section class="sec"><div class="eyebrow">In progress</div>${taskCard(cur)}</section>`;
   h+=`<section class="sec"><div class="row"><h2>Assigned to you</h2><span class="muted" style="font-size:13px">${assigned.length} waiting</span></div>`;
-  h+=assigned.length?`<div class="list">${assigned.map(s=>{const a=actBy(s.actId),b=bedBy(s.bedId);return `<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${esc(a.phase)}${b?' · '+bedType(b):''}</div>${descHtml(a)}${raHtml(s)}</div><span class="tag">Start</span></button>`}).join('')}</div>`:`<div class="empty">Nothing assigned right now. Pick a bed to start a task.</div>`;
+  h+=assigned.length?`<div class="list">${assigned.map(s=>{const a=actBy(s.actId),b=bedBy(s.bedId);return `<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${esc(a.phase)}${b?' · '+bedType(b):''}</div>${descHtml(a)}${raHtml(s)}</div>${startTag(s.bedId)}</button>`}).join('')}</div>`:`<div class="empty">Nothing assigned right now. Pick a bed to start a task.</div>`;
   h+=`<button class="btn pri" data-a="newTask" ${cur?'disabled':''}>Scan a bed to start a task</button>${cur?'<div class="muted" style="font-size:13px">Finish or pause-and-complete the task in progress first.</div>':''}</section>`;
   if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you → ${esc(x.toName)}${x.at?' · '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">“${esc(x.note)}”</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
   if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' · '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
@@ -249,9 +259,20 @@ function taskCard(s){
   return `<div class="task ${paused?'paused':''}"><div class="band"></div><div class="in">
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="bedid">${esc(s.bedId)}</span><span class="tag ${paused?'mut':'sun'}">${paused?'Paused · '+esc(s.pauses[s.pauses.length-1].reason):'Running'}</span>${crop?`<span class="tag">${esc(crop.name)}</span>`:''}</div>
    <div><h2>${esc(a.name)}</h2>${a.desc?`<div class="muted" style="font-size:13px;margin-top:4px">${esc(a.desc)}</div>`:''}${raHtml(s)}</div>
+   ${infraIrrHtml(b,coh)}
    <div class="timer" data-timer="${s.id}">${fmt(elapsed(s))}</div>
    <div class="muted" style="font-size:13px">Started ${hhmm(s.startAt)} · paused ${Math.round(pausedMs(s,Date.now())/60000)} min</div>
+   ${FERT_RE.test(a.name)?`<button class="btn sm" data-a="fertLog" data-id="${s.id}" style="align-self:flex-start">Log fertigation</button>`:''}
    <div class="btns">${paused?`<button class="btn sun" data-a="resume">Resume</button>`:`<button class="btn" data-a="pause">Pause</button>`}<button class="btn pri" data-a="complete">Complete</button></div></div></div>`;
+}
+/* read-only: bed infrastructure and the crop's irrigation guidance, as the workbook holds them */
+function infraIrrHtml(b,c){
+  const rows=[];
+  if(b){if(b.infraType)rows.push(['Infrastructure',b.infraType]);if(b.infraProfile)rows.push(['Infra profile',b.infraProfile])}
+  const ci=c&&c.cropIrr;
+  if(ci){if(ci.irrProfileId)rows.push(['Irrigation profile',ci.irrProfileId]);if(ci.irrStage)rows.push(['Irrigation stage',ci.irrStage]);if(ci.heatRule)rows.push(['Heat stress',ci.heatRule]);if(ci.irrNote)rows.push(['Note',ci.irrNote])}
+  if(!rows.length)return '';
+  return `<details class="irr"><summary>Irrigation and infrastructure</summary><dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>`;
 }
 function bedListHtml(){
   const clean=s=>String(s||'').replace(/\s*\d+$/,''),norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),q=norm(ui.bq);
@@ -279,8 +300,9 @@ function bedView(){
   <div><div class="eyebrow">${esc(bayBy(b.bay).name)} · ${esc(bayBy(b.bay).zone)}</div><h1 class="mono" style="font-family:var(--f-mono)">${b.id}</h1></div>
   <div class="card"><dl class="kv"><dt>Type</dt><dd>${bedType(b)}</dd><dt>Length</dt><dd>${b.len} ft</dd><dt>Crop</dt><dd>${c?esc(c.crop)+' <span class="tag '+(c.stage==='HARVEST_READY'?'sun':'')+'">'+(STAGE[c.stage]||c.stage)+'</span>':'<span class="tag mut">Empty</span>'}</dd>${c?`<dt>Cohort</dt><dd class="mono">${esc(c.id)}</dd><dt>${c.planted?'Planted':'Planned'}</dt><dd>${esc(c.dob)}${c.planted?' · day '+days:''}</dd>${c.stage==='PRE_PLANTING'?`<dt>Bed</dt><dd>${c.ver?'<span class="tag">Verified ready</span>':'<span class="tag mut">Waiting for manager check</span>'}</dd>`:''}`:''}</dl>
   </div>
-  ${S.sessions.some(s=>s.bedId===b.id&&s.status==='ASSIGNED')?`<section class="sec"><h2>Assigned to you here</h2><div class="list">${S.sessions.filter(s=>s.bedId===b.id&&s.status==='ASSIGNED').map(s=>`<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(actBy(s.actId).name)}</div><div class="s">${esc(actBy(s.actId).phase)}</div>${descHtml(actBy(s.actId))}${raHtml(s)}</div><span class="tag">Start</span></button>`).join('')}</div></section>`:''}
-  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}" ${cur?'disabled':''}>Start task here</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
+  ${infraIrrHtml(b,c)}
+  ${S.sessions.some(s=>s.bedId===b.id&&s.status==='ASSIGNED')?`<section class="sec"><h2>Assigned to you here</h2><div class="list">${S.sessions.filter(s=>s.bedId===b.id&&s.status==='ASSIGNED').map(s=>`<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(actBy(s.actId).name)}</div><div class="s">${esc(actBy(s.actId).phase)}</div>${descHtml(actBy(s.actId))}${raHtml(s)}</div>${startTag(s.bedId)}</button>`).join('')}</div></section>`:''}
+  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}" ${cur?'disabled':''}>${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
   ${cur?'<div class="muted" style="font-size:13px">A task is already in progress.</div>':''}
   <section class="sec"><h2>Recent work</h2>${hist.length?`<div class="list">${hist.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s">${esc(l.worker)} · ${new Date(l.end).toLocaleDateString()} · ${l.min} min${l.qty?' · '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged on this bed yet.</div>'}</section>
   ${sc.length?`<section class="sec"><h2>Scout findings</h2><div class="list">${sc.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(scoutTitle(x))}</div><div class="s">${new Date(x.at).toLocaleDateString()}${x.note?' · '+esc(x.note):''}</div></div><span class="tag ${x.sev>=3?'bad':x.sev===0?'':'sun'}">${esc(scoutResult(x))}</span></div>`).join('')}</div></section>`:''}`;
@@ -332,27 +354,53 @@ function resolveBed(raw){
   if(m){const id=`GH-${m[1]}-${m[2]}${m[3].padStart(2,'0')}`;if(bedBy(id))return{bed:id}}
   return null;
 }
+// A bed's Start action is gated on a verified plaque scan: the matched QR_REGISTRY code must start with
+// NGQR-GH- and must have been scanned for THIS bed, recently. One verified scan unlocks one task start.
+function isVerified(bedId){
+  return !!(ui.scan&&ui.scan.bedId===bedId&&ui.scan.code&&PLAQUE_RE.test(ui.scan.code)&&(Date.now()-ui.scan.at)<SCAN_TTL_MS);
+}
+function markScanned(hit){
+  if(!hit||!hit.code||!PLAQUE_RE.test(hit.code))return;
+  ui.scan={bedId:hit.bed,code:hit.code,at:Date.now()};
+}
+function startTag(bedId){return isVerified(bedId)?'<span class="tag">Start</span>':'<span class="tag sun">Scan to start</span>'}
+let gate=null; // {expectBed, after} set while the camera is open specifically to satisfy the Start gate for one bed
+function startGateScan(bedId,after){gate={expectBed:bedId,after};openScanner();}
 let scanner=null;
 function stopScan(){if(scanner){scanner.on=false;try{scanner.stream.getTracks().forEach(t=>t.stop())}catch(e){}scanner=null}}
 function loadJsQR(){return window.jsQR?Promise.resolve():new Promise(res=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)})}
 function onScanned(hit){
+  const g=gate;   // read before closeSheet(), which clears the gate
   stopScan();closeSheet();
   if(hit.code)enqueue('wScan',{code:hit.code,bedId:hit.bed,at:Date.now()});
+  if(g){
+    if(!hit.bed){toast('Code not recognised. Try again.');return}
+    if(hit.bed!==g.expectBed){toast('That plaque is for '+hit.bed+', not '+g.expectBed+'.');return}
+    if(!hit.code||!PLAQUE_RE.test(hit.code)){toast('That is not a registered plaque code. Scan the bed\u2019s printed QR tag.');return}
+    markScanned(hit);
+    try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+    toast('Verified '+hit.bed);
+    if(g.after)g.after();
+    render();
+    return;
+  }
+  markScanned(hit);
   ui.tab='beds';ui.bed=hit.bed;render();scrollTo(0,0);try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}toast('Bed '+hit.bed);
 }
 async function openScanner(){
-  openSheet(`<div class="hd"><h2>Scan bed QR code</h2><button class="btn ghost sm" data-a="close">Close</button></div>
+  const g=gate;
+  openSheet(`<div class="hd"><h2>${g?'Scan plaque on '+esc(g.expectBed):'Scan bed QR code'}</h2><button class="btn ghost sm" data-a="close">Close</button></div>
    <div class="scanbox"><video id="vid" playsinline muted></video><div class="reticle"></div></div>
    <div id="scanmsg" class="muted">Starting camera…</div>
-   <button class="btn" data-a="close">Enter or search the bed instead</button>`);
+   <button class="btn" data-a="close">${g?'Cancel':'Enter or search the bed instead'}</button>`);
   const msg=$('#scanmsg'),vid=$('#vid');
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='The camera is not available in this browser or page. Enter the code or search for the bed.';return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='The camera is not available in this browser or page.'+(g?' Scanning the plaque is needed to start this task. Ask a manager if you cannot scan.':' Enter the code or search for the bed.');return}
   try{
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
     if($('#sheet').hidden){stream.getTracks().forEach(t=>t.stop());return}
     scanner={stream,on:true};vid.srcObject=stream;await vid.play();
     const det=('BarcodeDetector' in window)?new BarcodeDetector({formats:['qr_code']}):null;
-    if(!det){await loadJsQR();if(!window.jsQR){msg.textContent='The scanner could not load. Check your connection, or enter the code instead.';return}}
+    if(!det){await loadJsQR();if(!window.jsQR){msg.textContent='The scanner could not load. Check your connection'+(g?'.':', or enter the code instead.');return}}
     const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let last='',lastAt=0;
     const tick=async()=>{
       if(!scanner||!scanner.on)return;
@@ -370,7 +418,7 @@ async function openScanner(){
     };
     msg.textContent='Point the camera at the QR tag on the bed.';tick();
   }catch(e){
-    msg.textContent=e&&e.name==='NotAllowedError'?'Camera permission was denied. Allow the camera for this site, or enter the code instead.':'The camera could not start. Enter the code or search for the bed.';
+    msg.textContent=e&&e.name==='NotAllowedError'?'Camera permission was denied. Allow the camera for this site'+(g?'.':', or enter the code instead.'):(g?'The camera could not start. Scanning the plaque is needed to start this task.':'The camera could not start. Enter the code or search for the bed.');
   }
 }
 function paintTop(){const logged=!!S.user;$('#top').innerHTML=logged?`<div class="brand">GH Worker App<small>${esc(S.user.name)} · ${esc(S.user.role)}</small></div>${connPill()}<button class="pill" data-a="logout">Sign out</button>`:`<div class="brand">GH Worker App</div>${connPill()}`;}
@@ -401,11 +449,17 @@ function drawActs(){
    ${phases().map(p=>{const xs=list.filter(a=>a.phase===p);return xs.length?`<div class="sec"><div class="eyebrow">${p}</div><div class="list">${xs.map(a=>`<button class="item" data-a="pickAct" data-id="${a.id}"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s">${esc(a.group)}</div></div></button>`).join('')}</div></div>`:''}).join('')||'<div class="empty">No matching activity.</div>'}`);
   if(had){const e=document.getElementById('aq');e.focus();e.setSelectionRange(e.value.length,e.value.length)}
 }
-function begin(s){activate(s)}
+function begin(s){if(!isVerified(s.bedId)){toast('Scan the plaque on '+s.bedId+' to start');return}activate(s)}
+function startNewTask(bedId,actId){
+  if(!isVerified(bedId)){toast('Scan the plaque on '+bedId+' to start');return}
+  const s={id:newSid(),workerId:S.user.id,managerId:'',bedId,actId,status:'ASSIGNED',pauses:[]};S.sessions.push(s);begin(s);
+}
 function activate(s){
   s.status='ACTIVE';s.startAt=Date.now();s.pauses=[];s.workerId=S.user.id;
   if(!S.sessions.includes(s))S.sessions.push(s);
-  enqueue('wStart',{sessionId:s.id,bedId:s.bedId,actName:actBy(s.actId).name,startAt:s.startAt});
+  const scan=ui.scan;
+  enqueue('wStart',{sessionId:s.id,bedId:s.bedId,actName:actBy(s.actId).name,startAt:s.startAt,requireScan:true,scannedBedId:scan?scan.bedId:'',scannedCode:scan?scan.code:''});
+  ui.scan=null;   // a verified scan unlocks one task start
   closeSheet();ui.tab='today';ui.bed=null;render();toast('Task started');
 }
 function completeSheet(){
@@ -445,6 +499,35 @@ function finish(){
   closeSheet();render();toast('Task completed');
 }
 
+function doPause(reason){
+  const s=live(),at=Date.now();s.status='PAUSED';s.pauses.push({at,reason});
+  enqueue('wPause',{sessionId:s.id,reason,at});closeSheet();render();toast('Paused: '+reason);
+}
+function drawPauseOther(){
+  openSheet(`<div class="hd"><div><div class="eyebrow">Pause</div><h2>Other reason</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
+   <div class="field"><label for="po-note">What is the reason for pausing?</label><textarea id="po-note" placeholder="Required, e.g. waiting for a part"></textarea></div>
+   <button class="btn pri" data-a="doPauseOther">Pause task</button>`);
+}
+function openFertSheet(sid){
+  const s=S.sessions.find(x=>x.id===sid);if(!s)return;
+  const a=actBy(s.actId);sh={fertSid:sid};
+  openSheet(`<div class="hd"><div><div class="eyebrow">Log fertigation · ${esc(s.bedId)}</div><h2>${esc(a.name)}</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
+   <div class="muted" style="font-size:13px">Saved as a manual note. It does not record water volume.</div>
+   <div class="field"><label for="fe-product">What was applied</label><input id="fe-product" type="text" placeholder="Product and dilution, e.g. fish emulsion"></div>
+   <div class="field"><label for="fe-method">Method (optional)</label><input id="fe-method" type="text" placeholder="e.g. drench, injector, foliar"></div>
+   <div class="field"><label for="fe-note">Notes (optional)</label><textarea id="fe-note" placeholder="Anything the manager should know"></textarea></div>
+   <button class="btn pri" data-a="submitFert">Save note</button>`);
+}
+function submitFert(){
+  const s=S.sessions.find(x=>x.id===(sh&&sh.fertSid));if(!s){toast('Task not found');return}
+  const product=($('#fe-product')?.value||'').trim(),method=($('#fe-method')?.value||'').trim(),note=($('#fe-note')?.value||'').trim();
+  if(!product&&!note){toast('Enter what was applied, or a note');return}
+  const o={id:'FERT-'+Date.now(),workerId:S.user.id,sessionId:s.id,bedId:s.bedId,actName:actBy(s.actId).name,product,method,note,at:Date.now()};
+  S.fertLogs.push(o);
+  enqueue('wFertLog',{id:o.id,sessionId:o.sessionId,bedId:o.bedId,actName:o.actName,product,method,note,at:o.at});
+  closeSheet();render();toast('Fertigation note saved');
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-a]');if(!t)return;
@@ -456,15 +539,19 @@ document.addEventListener('click',e=>{
    case'openBed':ui.bed=id;render();scrollTo(0,0);break;
    case'newTask':ui.tab='beds';ui.bed=null;render();openScanner();break;
    case'scan':openScanner();break;
-   case'startHere':activitySheet(id);break;
+   case'startHere':if(isVerified(id))activitySheet(id);else startGateScan(id,()=>activitySheet(id));break;
    case'scoutHere':ui.scout={bed:id,act:'',sev:null,value:'',note:'',photo:null};ui.tab='scout';render();break;
    case'pickAct':{const A=actBy(id),C=S.cohorts[sh.bedId];
      if(A.phase==='Planting'&&(!C||C.stage!=='PRE_PLANTING'||C.ver===false)){toast('Planting needs a cohort on this bed with the bed verified ready by a manager');break}
      if(A.phase==='Harvest'&&!(C&&C.stage==='HARVEST_READY')){toast('Harvest needs the crop verified mature by a manager');break}
-     const s={id:newSid(),workerId:S.user.id,managerId:'',bedId:sh.bedId,actId:id,status:'ASSIGNED',pauses:[]};S.sessions.push(s);begin(s);break}
-   case'startAssigned':{if(live()){toast('Finish the task in progress first');break}begin(S.sessions.find(x=>x.id===id));break}
-   case'pause':openSheet(`<div class="hd"><h2>Why are you pausing?</h2><button class="btn ghost sm" data-a="close">Cancel</button></div><div class="list">${PAUSE.map(r=>`<button class="item" data-a="doPause" data-id="${r}"><div class="t">${r}</div></button>`).join('')}</div>`);break;
-   case'doPause':{const s=live(),at=Date.now();s.status='PAUSED';s.pauses.push({at,reason:id});enqueue('wPause',{sessionId:s.id,reason:id,at});closeSheet();render();toast('Paused: '+id);break}
+     const bedId=sh.bedId;if(!isVerified(bedId)){startGateScan(bedId,()=>startNewTask(bedId,id));break}startNewTask(bedId,id);break}
+   case'startAssigned':{if(live()){toast('Finish the task in progress first');break}const s=S.sessions.find(x=>x.id===id);if(!s)break;if(!isVerified(s.bedId)){startGateScan(s.bedId,()=>{if(live()){toast('Finish the task in progress first');return}begin(s)});break}begin(s);break}
+   case'pause':openSheet(`<div class="hd"><h2>Why are you pausing?</h2><button class="btn ghost sm" data-a="close">Cancel</button></div><div class="list">${PAUSE.map(r=>`<button class="item" data-a="${r==='Other'?'pauseOther':'doPause'}" data-id="${r}"><div class="t">${r}</div></button>`).join('')}</div>`);break;
+   case'doPause':doPause(id);break;
+   case'pauseOther':drawPauseOther();break;
+   case'doPauseOther':{const note=($('#po-note')?.value||'').replace(/[;|\n]+/g,',').replace(/\s+/g,' ').trim();if(!note){toast('Write a short note for Other');break}doPause('Other: '+note);break}
+   case'fertLog':openFertSheet(id);break;
+   case'submitFert':submitFert();break;
    case'resume':{const s=live(),p=s.pauses[s.pauses.length-1];p.resumedAt=Date.now();s.status='ACTIVE';enqueue('wResume',{sessionId:s.id,at:p.resumedAt});render();break}
    case'complete':completeSheet();break;
    case'toteAdd':{const v=parseFloat($('#tw').value);if(!(v>0)){toast('Enter the tote weight');break}sh.note=$('#cn').value;sh.totes.push({lb:v,at:Date.now()});drawComplete();$('#tw').focus();break}
@@ -488,7 +575,7 @@ document.addEventListener('click',e=>{
      {const o=S.issues[S.issues.length-1];enqueue('wIssue',{id:o.id,bedId:o.bedId,cat:o.cat,note:o.note,ask:o.ask,at:o.at})}
      ui.issue=null;render();toast(d.ask?'Sent. A manager has been asked to step in':'Report saved');break}
    case'conn':{const q=S.queue.filter(x=>x.u===S.user?.id).length;toast(!ui.online?'Offline. '+(q?q+' change(s) will sync when you are back online':'Changes will sync when you are back online'):q?'Syncing '+q+' change(s)':'Connected to the ranch workbook');pull(true);break}
-   case'logout':{if(live()){toast('Complete or finish your task before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false};render();break}
+   case'logout':{if(live()){toast('Complete or finish your task before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
   }
 });
 document.addEventListener('submit',async e=>{
@@ -568,6 +655,7 @@ function applySync(r){
   S.cohorts=r.cohorts;S.log=r.log;S.handed=r.handedOff||[];
   S.scouts=r.scouts.concat(S.scouts.filter(x=>pid.has(x.id)));
   S.issues=r.issues.concat(S.issues.filter(x=>pid.has(x.id)));
+  S.fertLogs=(r.fertLogs||[]).concat(S.fertLogs.filter(x=>pid.has(x.id)));
 }
 async function pull(){
   if(!S.token||!S.user)return;
