@@ -280,8 +280,10 @@ function todayView(){
   if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
   return h;
 }
-function logView(){const L=S.log.slice().reverse().slice(0,200);
-  return `<div class="stitle"><h2>Work Log</h2><span class="muted">${S.log.length} entries</span></div>`+(L.length?`<div class="list">${L.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s"><span class="bedid">${esc(l.bedId)}</span> ${esc(l.worker||'')} &middot; ${l.end?new Date(l.end).toLocaleDateString():''} &middot; ${l.min} min${l.qty?' &middot; '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged yet.</div>');
+/* S.log is the ranch-wide bed history (also used for each bed's Recent work), so the Log tab keeps only this worker's own entries */
+const myLog=()=>{const n=String(S.user&&S.user.name||'').trim().toLowerCase(),i=String(S.user&&S.user.id||'').trim().toLowerCase();return S.log.filter(l=>{const w=String(l.worker||'').trim().toLowerCase();return w&&(w===n||w===i)})};
+function logView(){const A=myLog(),L=A.slice().reverse().slice(0,200);
+  return `<div class="stitle"><h2>Work Log</h2><span class="muted">${A.length} entries</span></div>`+(L.length?`<div class="list">${L.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s"><span class="bedid">${esc(l.bedId)}</span> ${esc(l.worker||'')} &middot; ${l.end?new Date(l.end).toLocaleDateString():''} &middot; ${l.min} min${l.qty?' &middot; '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged yet.</div>');
 }
 function taskCard(s){
   const a=actBy(s.actId),b=bedBy(s.bedId),paused=s.status==='PAUSED',coh=S.cohorts[s.bedId];
@@ -463,7 +465,7 @@ function render(){
   const cur=live();
   $('#sbar').innerHTML=cur&&ui.tab!=='today'?`<button class="sbar" data-a="tab" data-id="today"><div style="flex:1;min-width:0"><div class="eyebrow">${cur.status==='PAUSED'?'Paused':'Running'} · ${esc(cur.bedId)}</div><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(actBy(cur.actId).name)}</div></div><div class="timer" data-timer="${cur.id}">${fmt(elapsed(cur))}</div></button>`:'';
   $('#tabs').hidden=!logged;
-  $('#tabs').innerHTML=[['today','&#127793; Sessions'],['log','&#128196; Log ('+S.log.length+')'],['beds','&#9638; Beds'],['scout','&#128269; Scout'],['issue','&#9888;&#65039; Report']].map(([k,l])=>`<button data-a="tab" data-id="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
+  $('#tabs').innerHTML=[['today','&#127793; Sessions'],['log','&#128196; Log ('+myLog().length+')'],['beds','&#9638; Beds'],['scout','&#128269; Scout'],['issue','&#9888;&#65039; Report']].map(([k,l])=>`<button data-a="tab" data-id="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
 }
 setInterval(()=>{const now=Date.now();document.querySelectorAll('[data-timer]').forEach(el=>{const s=S.sessions.find(x=>x.id===el.dataset.timer);if(s)el.textContent=fmt(elapsed(s,now))})},1000);
 addEventListener('online',()=>{ui.online=true;paintTop();pull()});addEventListener('offline',()=>{ui.online=false;paintTop()});
