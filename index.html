@@ -185,18 +185,17 @@ const AUTH='ghw.auth', DKEY=id=>'ghw.v2.'+id;
 let S={user:null,token:null,sessions:[],cohorts:{},log:[],scouts:[],issues:[],fertLogs:[],handed:[],queue:[],ref:null,seeded:{}};
 let ui={tab:'today',bay:'GH-1',bed:null,q:'',scout:null,issue:null,online:navigator.onLine,remember:false,scan:null};
 function readAuth(){
+  try{localStorage.removeItem(AUTH)}catch(e){}   // older builds kept a shared sign-in here; a new tab must never inherit it
   try{const a=JSON.parse(sessionStorage.getItem(AUTH)||'null');if(a&&a.token&&a.user)return a}catch(e){}
-  try{const a=JSON.parse(localStorage.getItem(AUTH)||'null');if(a&&a.token&&a.user)return a}catch(e){}
   return null;
 }
-function writeAuth(keep){
+function writeAuth(){
   const a=JSON.stringify({token:S.token,user:S.user});
   try{sessionStorage.setItem(AUTH,a)}catch(e){}
-  if(keep){try{localStorage.setItem(AUTH,a)}catch(e){}}
 }
 function clearAuth(){
   try{sessionStorage.removeItem(AUTH)}catch(e){}
-  try{const a=JSON.parse(localStorage.getItem(AUTH)||'null');if(a&&a.token===S.token)localStorage.removeItem(AUTH)}catch(e){}
+  try{localStorage.removeItem(AUTH)}catch(e){}
 }
 function loadData(id){
   let d={};try{d=JSON.parse(localStorage.getItem(DKEY(id))||'{}')||{}}catch(e){}
@@ -259,7 +258,6 @@ function loginView(){
   <form id="lf" class="card" autocomplete="off">
    <div class="field"><label for="wid">Worker ID</label><input id="wid" type="text" autocapitalize="none" autocorrect="off" value="${esc(ui.wid||'')}" placeholder="e.g. lisa"></div>
    <div class="field"><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="4-digit PIN"></div>
-   <label class="chk"><input id="rem" type="checkbox" ${ui.remember?'checked':''}> Keep me signed in on this device</label>
    <div id="lerr" class="tag bad" ${ui.loginMsg?'':'hidden'}>${esc(ui.loginMsg||'')}</div>
    <button class="btn pri" type="submit">Sign in</button></form>
   </div>`;
@@ -643,7 +641,7 @@ document.addEventListener('submit',async e=>{
     btn.disabled=true;btn.textContent='Signing in…';er.hidden=true;
     const r=await api('workerLogin',{user:id,pin});
     if(!r.ok){er.textContent=r.code==='NET'?'Cannot reach the server. Check your connection and try again.':r.error;er.hidden=false;btn.disabled=false;btn.textContent='Sign in';return}
-    S.token=r.token;S.user=r.user;loadData(r.user.id);writeAuth(!!ui.remember);
+    S.token=r.token;S.user=r.user;loadData(r.user.id);writeAuth();
     ui.loginMsg='';ui.online=true;ui.tab='today';save();render();pull();
   }
   if(e.target.id==='mf'){
