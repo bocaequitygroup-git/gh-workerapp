@@ -120,15 +120,38 @@ nav.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2
 .irr{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 14px}
 .irr summary{font-weight:700;cursor:pointer;min-height:40px;display:flex;align-items:center}
 .irr .kv{margin-top:8px}
+
+/* ---- VPOS-style worker layout: green brand bar, rounded tab strip on top, session cards ---- */
+header.top{background:#164a2f;color:#fff;border-bottom:0;padding:10px 14px;gap:12px;top:0}
+.logo{width:56px;height:56px;border-radius:12px;background:#f3eedf;display:flex;align-items:center;justify-content:center;flex:none;color:#1c6b43;font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:-.03em}
+header.top .brand{color:#fff;font-size:19px}header.top .brand small{color:#cfe6d7;font-size:14px;font-weight:600}
+header.top .pill i{background:#6ee7a0!important}header.top .pill{background:#2b6a4a;border-color:#2b6a4a;color:#fff;padding:8px 14px;font-size:14px}
+.burger{width:44px;height:44px;border:0;background:none;color:#fff;font-size:30px;line-height:1;padding:0}
+nav.strip{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:5px;margin:12px 14px 0}
+nav.strip::-webkit-scrollbar{display:none}
+nav.strip button{flex:1 0 auto;border:0;background:none;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px;color:var(--muted);white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:6px}
+nav.strip button[aria-current=page]{background:#1f4d33;color:#fff}
+.stitle{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stitle h2{font-size:22px}
+.btn.line{background:var(--surface);border:2px solid var(--accent);color:var(--accent);min-height:52px;padding:0 26px}
+.scard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.scard .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.scard .big{font-family:var(--f-display);font-weight:800;font-size:34px;line-height:1.05;text-align:right;letter-spacing:-.02em}
+.badge{display:inline-block;background:#2b6a4a;color:#fff;font-size:12px;font-weight:800;letter-spacing:.05em;border-radius:999px;padding:3px 10px}
+.scard .bed{font-family:var(--f-display);font-weight:800;font-size:22px}
+.scard .by{color:#1a5fb4;font-weight:700;font-size:14px}.scard .at{color:#7a3fa8;font-weight:600;font-size:14px}
+.btn.scan{background:#2b6a3d;color:#fff;border-color:#2b6a3d;width:100%;min-height:54px;font-size:17px}
+.btn.start{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);width:100%;min-height:54px;font-size:17px}
+.btn.big{width:100%;min-height:56px;font-size:17px;background:#2b6a3d;color:#fff;border-color:#2b6a3d}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
 </style>
 
 <div class="shell">
   <header class="top" id="top"></header>
+  <nav class="strip" id="tabs" hidden></nav>
   <main id="app"></main>
 </div>
-<div class="dock" id="dock" hidden><div class="dock-in"><div id="sbar"></div>
-  <nav class="tabs" id="tabs"></nav></div></div>
+<div class="dock" id="dock" hidden><div class="dock-in"><div id="sbar"></div></div></div>
 <div id="sheet" hidden></div>
 <div id="toast" hidden></div>
 
@@ -240,18 +263,25 @@ function loginView(){
    <button class="btn pri" type="submit">Sign in</button></form>
   </div>`;
 }
+const fmtAt=t=>t?new Date(t).toLocaleString([],{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
+function sessionCard(s){const a=actBy(s.actId)||{name:'(activity)',id:''},b=bedBy(s.bedId),y=b?bayBy(b.bay):null,ok=isVerified(s.bedId);
+ return `<div class="scard"><div class="top"><div><span class="badge">WAITING</span><div class="bed" style="margin-top:6px">${esc(s.bedId)}${y?' &middot; '+esc(y.name):''}</div><div class="muted" style="font-size:14px">${a.id?esc(a.id)+': ':''}${esc(a.name)}</div></div><div class="big">Not started</div></div>
+  ${a.desc?'<div class="muted" style="font-size:13px">'+esc(a.desc)+'</div>':''}${raHtml(s)}
+  ${s.byName||s.managerId?'<div class="by">Assigned by '+esc(s.byName||s.managerId)+'</div>':''}${s.assignedAt?'<div class="at">Date assigned: '+esc(fmtAt(s.assignedAt))+'</div>':''}
+  <button class="btn ${ok?'start':'scan'}" data-a="startAssigned" data-id="${s.id}">${ok?'&#9654; Start':'&#128247; Scan bed QR to Start'}</button></div>`}
 function todayView(){
   const u=S.user, mine=S.sessions.filter(s=>s.workerId===u.id);
   const cur=live(), assigned=mine.filter(s=>s.status==='ASSIGNED'), done=mine.filter(s=>s.status==='DONE'&&sameDay(s.endAt));
-  const hr=new Date().getHours(), g=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
-  let h=`<div><div class="eyebrow">${new Date().toLocaleDateString([], {weekday:'long',month:'short',day:'numeric'})}</div><h1>${g}, ${esc(u.name.split(' ')[0])}</h1></div>`;
+  let h=`<div class="stitle"><h2>My Active Sessions</h2><button class="btn line" data-a="refresh">Refresh</button></div><div class="muted" style="font-size:14px">Logged in as ${esc(u.name)} (${esc(u.id)})</div>`;
   if(cur)h+=`<section class="sec"><div class="eyebrow">In progress</div>${taskCard(cur)}</section>`;
-  h+=`<section class="sec"><div class="row"><h2>Assigned to you</h2><span class="muted" style="font-size:13px">${assigned.length} waiting</span></div>`;
-  h+=assigned.length?`<div class="list">${assigned.map(s=>{const a=actBy(s.actId),b=bedBy(s.bedId);return `<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${esc(a.phase)}${b?' · '+bedType(b):''}</div>${descHtml(a)}${raHtml(s)}</div>${startTag(s.bedId)}</button>`}).join('')}</div>`:`<div class="empty">Nothing assigned right now. Pick a bed to start a task.</div>`;
-  h+=`<button class="btn pri" data-a="newTask" ${cur?'disabled':''}>Scan a bed to start a task</button>${cur?'<div class="muted" style="font-size:13px">Finish or pause-and-complete the task in progress first.</div>':''}</section>`;
-  if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you → ${esc(x.toName)}${x.at?' · '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">“${esc(x.note)}”</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
-  if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' · '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
+  h+=assigned.length?`<section class="sec"><div class="eyebrow">Assigned to you &middot; ${assigned.length} waiting</div>${assigned.map(sessionCard).join('')}</section>`:(cur?'':`<div class="muted">No active tasks right now. Scan a bed to start one.</div>`);
+  h+=`<button class="btn big" data-a="newTask" ${cur?'disabled':''}>+ Start New Task</button>${cur?'<div class="muted" style="font-size:13px">Finish or pause-and-complete the task in progress first.</div>':''}`;
+  if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you &rarr; ${esc(x.toName)}${x.at?' &middot; '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">&ldquo;${esc(x.note)}&rdquo;</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
+  if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
   return h;
+}
+function logView(){const L=S.log.slice().reverse().slice(0,200);
+  return `<div class="stitle"><h2>Work Log</h2><span class="muted">${S.log.length} entries</span></div>`+(L.length?`<div class="list">${L.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s"><span class="bedid">${esc(l.bedId)}</span> ${esc(l.worker||'')} &middot; ${l.end?new Date(l.end).toLocaleDateString():''} &middot; ${l.min} min${l.qty?' &middot; '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged yet.</div>');
 }
 function taskCard(s){
   const a=actBy(s.actId),b=bedBy(s.bedId),paused=s.status==='PAUSED',coh=S.cohorts[s.bedId];
@@ -345,7 +375,7 @@ function connPill(){
   const q=S.user?S.queue.filter(x=>x.u===S.user.id).length:0;
   if(!ui.online)return `<button class="pill off" data-a="conn"><i></i>Offline${q?' · '+q+' to sync':''}</button>`;
   if(q)return `<button class="pill" data-a="conn"><i></i>${q} to sync</button>`;
-  return `<button class="pill on" data-a="conn"><i></i>Live</button>`;
+  return `<button class="pill on" data-a="conn"><i></i>Connected</button>`;
 }
 function resolveBed(raw){
   const s=String(raw||'').trim(),reg=D.qr&&(D.qr[s]||D.qr[s.toUpperCase()]);
@@ -421,17 +451,19 @@ async function openScanner(){
     msg.textContent=e&&e.name==='NotAllowedError'?'Camera permission was denied. Allow the camera for this site'+(g?'.':', or enter the code instead.'):(g?'The camera could not start. Scanning the plaque is needed to start this task.':'The camera could not start. Enter the code or search for the bed.');
   }
 }
-function paintTop(){const logged=!!S.user;$('#top').innerHTML=logged?`<div class="brand">GH Worker App<small>${esc(S.user.name)} · ${esc(S.user.role)}</small></div>${connPill()}<button class="pill" data-a="logout">Sign out</button>`:`<div class="brand">GH Worker App</div>${connPill()}`;}
+function paintTop(){const logged=!!S.user;const logo='<div class="logo" aria-hidden="true">GH</div>';
+ $('#top').innerHTML=logged?`${logo}<div class="brand">GH Worker<small>${esc(S.user.name)}</small></div>${connPill()}<button class="burger" data-a="menu" aria-label="Menu">&#9776;</button>`:`${logo}<div class="brand">GH Worker App</div>${connPill()}`;}
 function render(){
   const logged=!!S.user;
   paintTop();
   $('#dock').hidden=!logged;
   if(!logged){$('#app').innerHTML=loginView();return}
-  const v=ui.tab==='today'?todayView():ui.tab==='beds'?(ui.bed?bedView():bedsView()):ui.tab==='scout'?scoutView():issueView();
+  const v=ui.tab==='today'?todayView():ui.tab==='log'?logView():ui.tab==='beds'?(ui.bed?bedView():bedsView()):ui.tab==='scout'?scoutView():issueView();
   $('#app').innerHTML=v;
   const cur=live();
   $('#sbar').innerHTML=cur&&ui.tab!=='today'?`<button class="sbar" data-a="tab" data-id="today"><div style="flex:1;min-width:0"><div class="eyebrow">${cur.status==='PAUSED'?'Paused':'Running'} · ${esc(cur.bedId)}</div><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(actBy(cur.actId).name)}</div></div><div class="timer" data-timer="${cur.id}">${fmt(elapsed(cur))}</div></button>`:'';
-  $('#tabs').innerHTML=[['today','Today'],['beds','Beds'],['scout','Scout'],['issue','Report']].map(([k,l])=>`<button data-a="tab" data-id="${k}" ${ui.tab===k?'aria-current="page"':''}>${ICON[k==='issue'?'issue':k]}${l}</button>`).join('');
+  $('#tabs').hidden=!logged;
+  $('#tabs').innerHTML=[['today','&#127793; Sessions'],['log','&#128196; Log ('+S.log.length+')'],['beds','&#9638; Beds'],['scout','&#128269; Scout'],['issue','&#9888;&#65039; Report']].map(([k,l])=>`<button data-a="tab" data-id="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
 }
 setInterval(()=>{const now=Date.now();document.querySelectorAll('[data-timer]').forEach(el=>{const s=S.sessions.find(x=>x.id===el.dataset.timer);if(s)el.textContent=fmt(elapsed(s,now))})},1000);
 addEventListener('online',()=>{ui.online=true;paintTop();pull()});addEventListener('offline',()=>{ui.online=false;paintTop()});
@@ -534,6 +566,8 @@ document.addEventListener('click',e=>{
   const a=t.dataset.a,id=t.dataset.id;
   switch(a){
    case'fillw':ui.wid=id;$('#wid').value=id;$('#pin').focus();break;
+   case'refresh':toast('Refreshing...');pull(true);break;
+   case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div>`);break;
    case'tab':ui.tab=id;ui.bed=null;render();scrollTo(0,0);break;
    case'bay':ui.bay=id;render();break;
    case'openBed':ui.bed=id;render();scrollTo(0,0);break;
@@ -574,8 +608,8 @@ document.addEventListener('click',e=>{
      S.issues.push({id:'ISS-'+Date.now(),workerId:S.user.id,bedId:d.bed||null,cat:d.cat,note:d.note,ask:d.ask,at:Date.now()});
      {const o=S.issues[S.issues.length-1];enqueue('wIssue',{id:o.id,bedId:o.bedId,cat:o.cat,note:o.note,ask:o.ask,at:o.at})}
      ui.issue=null;render();toast(d.ask?'Sent. A manager has been asked to step in':'Report saved');break}
-   case'conn':{const q=S.queue.filter(x=>x.u===S.user?.id).length;toast(!ui.online?'Offline. '+(q?q+' change(s) will sync when you are back online':'Changes will sync when you are back online'):q?'Syncing '+q+' change(s)':'Connected to the ranch workbook');pull(true);break}
-   case'logout':{if(live()){toast('Complete or finish your task before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
+   case'conn':{closeSheet();const q=S.queue.filter(x=>x.u===S.user?.id).length;toast(!ui.online?'Offline. '+(q?q+' change(s) will sync when you are back online':'Changes will sync when you are back online'):q?'Syncing '+q+' change(s)':'Connected to the ranch workbook');pull(true);break}
+   case'logout':{closeSheet();if(live()){toast('Complete or finish your task before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
   }
 });
 document.addEventListener('submit',async e=>{
@@ -650,7 +684,7 @@ function applySync(r){
   S.ref={beds:D.beds,bays:D.bays,acts:D.acts,qr:D.qr};
   if(!D.bays.find(b=>b.id===ui.bay)&&D.bays[0])ui.bay=D.bays[0].id;
   const pend=new Set(S.queue.map(q=>q.p.sessionId).filter(Boolean)),pid=new Set(S.queue.map(q=>q.p.id).filter(Boolean));
-  const fresh=r.sessions.filter(x=>!pend.has(x.id)&&x.startAt!==null||x.status==='ASSIGNED'&&!pend.has(x.id)).map(x=>({id:x.id,workerId:x.workerId,managerId:x.managerId,bedId:x.bedId,actId:actIdByName(x.actName),status:x.status,startAt:x.startAt,endAt:x.endAt,pauses:x.pauses,cropId:x.cropId||undefined,qtyText:x.qtyText,ra:x.ra||undefined}));
+  const fresh=r.sessions.filter(x=>!pend.has(x.id)&&x.startAt!==null||x.status==='ASSIGNED'&&!pend.has(x.id)).map(x=>({id:x.id,workerId:x.workerId,managerId:x.managerId,byName:x.byName||'',assignedAt:x.assignedAt||null,bedId:x.bedId,actId:actIdByName(x.actName),status:x.status,startAt:x.startAt,endAt:x.endAt,pauses:x.pauses,cropId:x.cropId||undefined,qtyText:x.qtyText,ra:x.ra||undefined}));
   S.sessions=fresh.concat(S.sessions.filter(x=>pend.has(x.id)));
   S.cohorts=r.cohorts;S.log=r.log;S.handed=r.handedOff||[];
   S.scouts=r.scouts.concat(S.scouts.filter(x=>pid.has(x.id)));
