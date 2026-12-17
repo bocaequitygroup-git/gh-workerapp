@@ -233,7 +233,8 @@ const pausedMs=(s,now)=>(s.pauses||[]).reduce((a,p)=>a+((p.resumedAt||now)-p.at)
 const elapsed=(s,now=Date.now())=>(s.endAt||now)-s.startAt-pausedMs(s,now);
 const hhmm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
 const sameDay=t=>new Date(t).toDateString()===new Date().toDateString();
-const live=()=>S.sessions.find(s=>s.workerId===S.user?.id&&(s.status==='ACTIVE'||s.status==='PAUSED'));
+const liveAll=()=>S.sessions.filter(s=>s.workerId===S.user?.id&&(s.status==='ACTIVE'||s.status==='PAUSED'));
+const live=()=>liveAll()[0];
 const whenTxt=t=>t?(sameDay(t)?hhmm(t):new Date(t).toLocaleDateString([], {month:'short',day:'numeric'})+' '+hhmm(t)):'';
 const descHtml=a=>a&&a.desc?`<div class="desc">${esc(a.desc)}</div>`:'';
 function raHtml(s){
@@ -271,11 +272,11 @@ function sessionCard(s){const a=actBy(s.actId)||{name:'(activity)',id:''},b=bedB
   <button class="btn ${ok?'start':'scan'}" data-a="startAssigned" data-id="${s.id}">${ok?'&#9654; Start':'&#128247; Scan bed QR to Start'}</button></div>`}
 function todayView(){
   const u=S.user, mine=S.sessions.filter(s=>s.workerId===u.id);
-  const cur=live(), assigned=mine.filter(s=>s.status==='ASSIGNED'), done=mine.filter(s=>s.status==='DONE'&&sameDay(s.endAt));
+  const cur=liveAll(), assigned=mine.filter(s=>s.status==='ASSIGNED'), done=mine.filter(s=>s.status==='DONE'&&sameDay(s.endAt));
   let h=`<div class="stitle"><h2>My Active Sessions</h2><button class="btn line" data-a="refresh">Refresh</button></div><div class="muted" style="font-size:14px">Logged in as ${esc(u.name)} (${esc(u.id)})</div>`;
-  if(cur)h+=`<section class="sec"><div class="eyebrow">In progress</div>${taskCard(cur)}</section>`;
-  h+=assigned.length?`<section class="sec"><div class="eyebrow">Assigned to you &middot; ${assigned.length} waiting</div>${assigned.map(sessionCard).join('')}</section>`:(cur?'':`<div class="muted">No active tasks right now. Scan a bed to start one.</div>`);
-  h+=`<button class="btn big" data-a="newTask" ${cur?'disabled':''}>+ Start New Task</button>${cur?'<div class="muted" style="font-size:13px">Finish or pause-and-complete the task in progress first.</div>':''}`;
+  if(cur.length)h+=`<section class="sec"><div class="eyebrow">In progress &middot; ${cur.length}</div>${cur.map(taskCard).join('')}</section>`;
+  h+=assigned.length?`<section class="sec"><div class="eyebrow">Assigned to you &middot; ${assigned.length} waiting</div>${assigned.map(sessionCard).join('')}</section>`:(cur.length?'':`<div class="muted">No active tasks right now. Scan a bed to start one.</div>`);
+  h+=`<button class="btn big" data-a="newTask">+ Start New Task</button>`;
   if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you &rarr; ${esc(x.toName)}${x.at?' &middot; '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">&ldquo;${esc(x.note)}&rdquo;</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
   if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
   return h;
@@ -295,7 +296,7 @@ function taskCard(s){
    <div class="timer" data-timer="${s.id}">${fmt(elapsed(s))}</div>
    <div class="muted" style="font-size:13px">Started ${hhmm(s.startAt)} · paused ${Math.round(pausedMs(s,Date.now())/60000)} min</div>
    ${FERT_RE.test(a.name)?`<button class="btn sm" data-a="fertLog" data-id="${s.id}" style="align-self:flex-start">Log fertigation</button>`:''}
-   <div class="btns">${paused?`<button class="btn sun" data-a="resume">Resume</button>`:`<button class="btn" data-a="pause">Pause</button>`}<button class="btn pri" data-a="complete">Complete</button></div></div></div>`;
+   <div class="btns">${paused?`<button class="btn sun" data-a="resume" data-id="${s.id}">Resume</button>`:`<button class="btn" data-a="pause" data-id="${s.id}">Pause</button>`}<button class="btn" data-a="stop" data-id="${s.id}" style="color:var(--bad);border-color:var(--bad)">Stop</button><button class="btn pri" data-a="complete" data-id="${s.id}">Complete</button></div></div></div>`;
 }
 /* read-only: bed infrastructure and the crop's irrigation guidance, as the workbook holds them */
 function infraIrrHtml(b,c){
@@ -325,7 +326,7 @@ function bedsView(){
 }
 function bedView(){
   const b=bedBy(ui.bed);if(!b){ui.tab='beds';return bedsView()}
-  const c=S.cohorts[b.id],cur=live();
+  const c=S.cohorts[b.id];
   const hist=S.log.filter(l=>l.bedId===b.id).slice(-6).reverse(), sc=S.scouts.filter(x=>x.bedId===b.id).slice(-3).reverse();
   const days=c&&c.planted?Math.floor((Date.now()-Date.parse(c.dob))/864e5):0;
   return `<button class="btn ghost sm" data-a="tab" data-id="beds" style="align-self:flex-start">← Beds</button>
@@ -334,8 +335,8 @@ function bedView(){
   </div>
   ${infraIrrHtml(b,c)}
   ${S.sessions.some(s=>s.bedId===b.id&&s.status==='ASSIGNED')?`<section class="sec"><h2>Assigned to you here</h2><div class="list">${S.sessions.filter(s=>s.bedId===b.id&&s.status==='ASSIGNED').map(s=>`<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(actBy(s.actId).name)}</div><div class="s">${esc(actBy(s.actId).phase)}</div>${descHtml(actBy(s.actId))}${raHtml(s)}</div>${startTag(s.bedId)}</button>`).join('')}</div></section>`:''}
-  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}" ${cur?'disabled':''}>${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
-  ${cur?'<div class="muted" style="font-size:13px">A task is already in progress.</div>':''}
+  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}">${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
+  
   <section class="sec"><h2>Recent work</h2>${hist.length?`<div class="list">${hist.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s">${esc(l.worker)} · ${new Date(l.end).toLocaleDateString()} · ${l.min} min${l.qty?' · '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged on this bed yet.</div>'}</section>
   ${sc.length?`<section class="sec"><h2>Scout findings</h2><div class="list">${sc.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(scoutTitle(x))}</div><div class="s">${new Date(x.at).toLocaleDateString()}${x.note?' · '+esc(x.note):''}</div></div><span class="tag ${x.sev>=3?'bad':x.sev===0?'':'sun'}">${esc(scoutResult(x))}</span></div>`).join('')}</div></section>`:''}`;
 }
@@ -463,8 +464,8 @@ function render(){
   if(!logged){$('#app').innerHTML=loginView();return}
   const v=ui.tab==='today'?todayView():ui.tab==='log'?logView():ui.tab==='beds'?(ui.bed?bedView():bedsView()):ui.tab==='scout'?scoutView():issueView();
   $('#app').innerHTML=v;
-  const cur=live();
-  $('#sbar').innerHTML=cur&&ui.tab!=='today'?`<button class="sbar" data-a="tab" data-id="today"><div style="flex:1;min-width:0"><div class="eyebrow">${cur.status==='PAUSED'?'Paused':'Running'} · ${esc(cur.bedId)}</div><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(actBy(cur.actId).name)}</div></div><div class="timer" data-timer="${cur.id}">${fmt(elapsed(cur))}</div></button>`:'';
+  const runs=liveAll(),cur=runs[0];
+  $('#sbar').innerHTML=cur&&ui.tab!=='today'?`<button class="sbar" data-a="tab" data-id="today"><div style="flex:1;min-width:0"><div class="eyebrow">${cur.status==='PAUSED'?'Paused':'Running'} · ${esc(cur.bedId)}${runs.length>1?' · '+runs.length+' running':''}</div><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(actBy(cur.actId).name)}</div></div><div class="timer" data-timer="${cur.id}">${fmt(elapsed(cur))}</div></button>`:'';
   $('#tabs').hidden=!logged;
   $('#tabs').innerHTML=[['today','&#127793; Sessions'],['log','&#128196; Log ('+myLog().length+')'],['beds','&#9638; Beds'],['scout','&#128269; Scout'],['issue','&#9888;&#65039; Report']].map(([k,l])=>`<button data-a="tab" data-id="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
 }
@@ -497,8 +498,8 @@ function activate(s){
   ui.scan=null;   // a verified scan unlocks one task start
   closeSheet();ui.tab='today';ui.bed=null;render();toast('Task started');
 }
-function completeSheet(){
-  const s=live(),a=actBy(s.actId);
+function completeSheet(sid){
+  const s=S.sessions.find(x=>x.id===sid),a=actBy(s.actId);
   const tote=a.phase==='Harvest';
   sh={sid:s.id,tote,totes:[],qty:'',flag:false,note:''};
   drawComplete();
@@ -535,7 +536,7 @@ function finish(){
 }
 
 function doPause(reason){
-  const s=live(),at=Date.now();s.status='PAUSED';s.pauses.push({at,reason});
+  const s=S.sessions.find(x=>x.id===sh.pauseSid),at=Date.now();s.status='PAUSED';s.pauses.push({at,reason});
   enqueue('wPause',{sessionId:s.id,reason,at});closeSheet();render();toast('Paused: '+reason);
 }
 function drawPauseOther(){
@@ -563,6 +564,23 @@ function submitFert(){
   closeSheet();render();toast('Fertigation note saved');
 }
 
+function drawStop(sid){
+  const s=S.sessions.find(x=>x.id===sid);if(!s)return;
+  const a=actBy(s.actId);sh={stopSid:sid};
+  openSheet(`<div class="hd"><div><div class="eyebrow">Stop · ${esc(s.bedId)}</div><h2>${esc(a.name)}</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
+   <div class="muted" style="font-size:13px">Ends the task and its timer. Nothing is recorded as finished.</div>
+   <div class="field"><label for="st-note">Reason (optional)</label><textarea id="st-note" placeholder="e.g. bed not ready, handed to manager"></textarea></div>
+   <button class="btn bad" data-a="finishStop">Stop task</button>`);
+}
+function finishStop(){
+  const s=S.sessions.find(x=>x.id===(sh&&sh.stopSid));if(!s){toast('Task not found');return}
+  const a=actBy(s.actId),note=($('#st-note')?.value||'').trim();
+  s.status='DONE';s.endAt=Date.now();s.stopped=true;s.note=note;
+  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,end:s.endAt,min:Math.round(elapsed(s)/60000),qty:'Stopped',flag:true});
+  enqueue('wStop',{sessionId:s.id,startAt:s.startAt,endAt:s.endAt,note});
+  closeSheet();render();toast('Task stopped');
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-a]');if(!t)return;
@@ -582,15 +600,17 @@ document.addEventListener('click',e=>{
      if(A.phase==='Planting'&&(!C||C.stage!=='PRE_PLANTING'||C.ver===false)){toast('Planting needs a cohort on this bed with the bed verified ready by a manager');break}
      if(A.phase==='Harvest'&&!(C&&C.stage==='HARVEST_READY')){toast('Harvest needs the crop verified mature by a manager');break}
      const bedId=sh.bedId;if(!isVerified(bedId)){startGateScan(bedId,()=>startNewTask(bedId,id));break}startNewTask(bedId,id);break}
-   case'startAssigned':{if(live()){toast('Finish the task in progress first');break}const s=S.sessions.find(x=>x.id===id);if(!s)break;if(!isVerified(s.bedId)){startGateScan(s.bedId,()=>{if(live()){toast('Finish the task in progress first');return}begin(s)});break}begin(s);break}
-   case'pause':openSheet(`<div class="hd"><h2>Why are you pausing?</h2><button class="btn ghost sm" data-a="close">Cancel</button></div><div class="list">${PAUSE.map(r=>`<button class="item" data-a="${r==='Other'?'pauseOther':'doPause'}" data-id="${r}"><div class="t">${r}</div></button>`).join('')}</div>`);break;
+   case'startAssigned':{const s=S.sessions.find(x=>x.id===id);if(!s)break;if(!isVerified(s.bedId)){startGateScan(s.bedId,()=>begin(s));break}begin(s);break}
+   case'pause':sh={pauseSid:id};openSheet(`<div class="hd"><h2>Why are you pausing?</h2><button class="btn ghost sm" data-a="close">Cancel</button></div><div class="list">${PAUSE.map(r=>`<button class="item" data-a="${r==='Other'?'pauseOther':'doPause'}" data-id="${r}"><div class="t">${r}</div></button>`).join('')}</div>`);break;
    case'doPause':doPause(id);break;
    case'pauseOther':drawPauseOther();break;
    case'doPauseOther':{const note=($('#po-note')?.value||'').replace(/[;|\n]+/g,',').replace(/\s+/g,' ').trim();if(!note){toast('Write a short note for Other');break}doPause('Other: '+note);break}
    case'fertLog':openFertSheet(id);break;
    case'submitFert':submitFert();break;
-   case'resume':{const s=live(),p=s.pauses[s.pauses.length-1];p.resumedAt=Date.now();s.status='ACTIVE';enqueue('wResume',{sessionId:s.id,at:p.resumedAt});render();break}
-   case'complete':completeSheet();break;
+   case'resume':{const s=S.sessions.find(x=>x.id===id),p=s.pauses[s.pauses.length-1];p.resumedAt=Date.now();s.status='ACTIVE';enqueue('wResume',{sessionId:s.id,at:p.resumedAt});render();break}
+   case'stop':drawStop(id);break;
+   case'finishStop':finishStop();break;
+   case'complete':completeSheet(id);break;
    case'toteAdd':{const v=parseFloat($('#tw').value);if(!(v>0)){toast('Enter the tote weight');break}sh.note=$('#cn').value;sh.totes.push({lb:v,at:Date.now()});drawComplete();$('#tw').focus();break}
    case'toteDel':sh.note=$('#cn').value;sh.totes.splice(+id,1);drawComplete();break;
    case'flag':sh.note=$('#cn').value;sh.flag=!sh.flag;if(!sh.tote)sh.qty=$('#cq2')?.value??sh.qty;drawComplete();break;
@@ -612,7 +632,7 @@ document.addEventListener('click',e=>{
      {const o=S.issues[S.issues.length-1];enqueue('wIssue',{id:o.id,bedId:o.bedId,cat:o.cat,note:o.note,ask:o.ask,at:o.at})}
      ui.issue=null;render();toast(d.ask?'Sent. A manager has been asked to step in':'Report saved');break}
    case'conn':{closeSheet();const q=S.queue.filter(x=>x.u===S.user?.id).length;toast(!ui.online?'Offline. '+(q?q+' change(s) will sync when you are back online':'Changes will sync when you are back online'):q?'Syncing '+q+' change(s)':'Connected to the ranch workbook');pull(true);break}
-   case'logout':{closeSheet();if(live()){toast('Complete or finish your task before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
+   case'logout':{closeSheet();if(liveAll().length){toast('Complete or finish your tasks before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
   }
 });
 document.addEventListener('submit',async e=>{
