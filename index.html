@@ -1,739 +1,1437 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>GH Worker App</title>
+<meta name="theme-color" content="#0B3D24">
+<title>GH Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
-/* Layout: one-column phone app. Sticky header, scrolling main, fixed active-task bar and tab bar. Big touch targets, state shown by pills and colour bands. */
 :root{
-  --bg:#f4f3ee; --surface:#ffffff; --surface2:#f7f6f1; --ink:#1c1e1a; --muted:#6c6f66; --line:#e2ded2;
-  --accent:#2f6b3c; --accent-ink:#ffffff; --accent-soft:#e6f2e8;
-  --sun:#c1531f; --sun-soft:#fdf0d5; --bad:#b3261e; --bad-soft:#fbe1de; --ok:#2f6b3c; --scrim:rgba(10,20,14,.5);
-  --f-display:-apple-system,'Segoe UI',Arial,sans-serif;
-  --f-body:-apple-system,'Segoe UI',Arial,sans-serif;
-  --f-mono:ui-monospace,Menlo,Consolas,monospace;
+  --ink:#0E2418; --ink2:#34503F; --page:#E6EDE8; --card:#FFFFFF; --line:#B4C5B9;
+  --leaf:#0B6B3A; --leafd:#084D2A; --leaft:#D5EBDC;
+  --amber:#8F4B00; --ambert:#FFE2A8; --red:#AE2218; --redt:#FBDCD8;
+  --blue:#1A4C85; --bluet:#DAE7F6; --bar:#0B3D24;
+  --body:'Atkinson Hyperlegible',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --disp:'Barlow Condensed','Arial Narrow','Roboto Condensed',Arial,sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#14170f; --surface:#1e2318; --surface2:#262b1f; --ink:#eceae2; --muted:#9a9c8f; --line:#33372a;
-  --accent:#4fc487; --accent-ink:#06210f; --accent-soft:#1d3a2a;
-  --sun:#f0b83a; --sun-soft:#3a2f10; --bad:#ff8a80; --bad-soft:#40201d; --ok:#4fc487; --scrim:rgba(0,0,0,.65); color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#14170f; --surface:#1e2318; --surface2:#262b1f; --ink:#eceae2; --muted:#9a9c8f; --line:#33372a;
-  --accent:#4fc487; --accent-ink:#06210f; --accent-soft:#1d3a2a;
-  --sun:#f0b83a; --sun-soft:#3a2f10; --bad:#ff8a80; --bad-soft:#40201d; --ok:#4fc487; --scrim:rgba(0,0,0,.65); color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0}
-[hidden]{display:none!important}
-html,body{height:100%}
-body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:400 17px/1.4 var(--body);min-height:100vh}
+body.lock{overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.shell{max-width:460px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
-header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:12px 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
-.brand{font-family:var(--f-display);font-weight:700;font-size:18px;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand small{display:block;font-family:var(--f-body);font-weight:500;font-size:12px;color:var(--muted);letter-spacing:0}
-.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;white-space:nowrap}
-.pill i{width:8px;height:8px;border-radius:50%;background:var(--sun);display:block}
-.pill.on i{background:var(--ok)} .pill.off i{background:var(--bad)}
-main{flex:1;padding:16px 16px 190px;display:flex;flex-direction:column;gap:18px}
-h1,h2,h3{font-family:var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
-h1{font-size:26px;line-height:1.1} h2{font-size:18px} h3{font-size:16px}
-.eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
-.muted{color:var(--muted)}
-.sec{display:flex;flex-direction:column;gap:10px}
-.sec>.row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
-.list{display:flex;flex-direction:column;gap:8px}
-.item{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;width:100%;min-height:56px;min-width:0}
-.item .grow{flex:1;min-width:0}
-.item .t{font-weight:600;overflow-wrap:anywhere}
-.item .s{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.desc{font-size:13px;color:var(--ink);opacity:.85;margin-top:4px;line-height:1.4;overflow-wrap:anywhere}
-.ra{margin-top:6px;font-size:13px;line-height:1.4;background:var(--sun-soft);color:var(--ink);border-radius:8px;padding:6px 9px;overflow-wrap:anywhere}
-.ra b{color:var(--sun)} .ra .ranote{font-style:italic;color:var(--muted);margin-top:2px}
-.chk{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
-.chk input{width:22px;height:22px;flex:none}
-button.item:active{background:var(--surface2)}
-.btn{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-weight:700;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.btn.sun{background:var(--sun);color:#1b1300;border-color:var(--sun)}
-.btn.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
-.btn.ghost{background:transparent}
-.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
-.btn:disabled{opacity:.45}
-.btns{display:flex;gap:10px;flex-wrap:wrap}.btns>.btn{flex:1;min-width:120px}
-.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--accent-soft);color:var(--accent)}
-.tag.sun{background:var(--sun-soft);color:var(--sun)} .tag.bad{background:var(--bad-soft);color:var(--bad)} .tag.mut{background:var(--surface2);color:var(--muted);border:1px solid var(--line)}
-.field{display:flex;flex-direction:column;gap:6px}
-.field label,.lbl{font-size:13px;font-weight:700;color:var(--muted)}
-input[type=text],input[type=password],input[type=number],textarea,select{width:100%;min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);padding:10px 14px}
-textarea{min-height:96px;resize:vertical}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);font-weight:600;display:inline-flex;align-items:center}
-.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.chip.sev1[aria-pressed=true]{background:var(--accent)} .chip.sev3[aria-pressed=true],.chip.sev2[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#1b1300}
-.chip.sev4[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff}
-.seg{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-.seg::-webkit-scrollbar{display:none}
-/* active task */
-.task{border-radius:16px;background:var(--surface);border:1.5px solid var(--line);overflow:hidden}
-.task .band{height:6px;background:var(--sun)} .task.paused .band{background:var(--muted)}
-.task .in{padding:14px;display:flex;flex-direction:column;gap:12px}
-.timer{font-family:var(--f-mono);font-weight:600;font-size:44px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.bedid{font-family:var(--f-mono);font-weight:600;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:14px;white-space:nowrap}
-/* bay map */
-.bays{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.bay{border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;text-align:left;min-height:64px}
-.bay[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
-.bay b{font-family:var(--f-mono);font-size:15px;display:block}.bay span{font-size:12px;color:var(--muted)}
-.bedgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.bedbtn{min-height:60px;border:1.5px solid var(--line);background:var(--surface);border-radius:10px;font-family:var(--f-mono);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-.bedbtn small{font-family:var(--f-body);font-size:11px;color:var(--muted);font-weight:500}
-.bedbtn.full{border-color:var(--accent);background:var(--accent-soft)}
-/* nav + bar */
-.dock{position:fixed;left:0;right:0;bottom:0;z-index:6;padding-bottom:env(safe-area-inset-bottom,0px);background:var(--surface);border-top:1px solid var(--line)}
-.dock-in{max-width:460px;margin:0 auto}
-.sbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--sun-soft);border-bottom:1px solid var(--line);width:100%;border-left:0;border-right:0;border-top:0;text-align:left}
-.sbar .timer{font-size:22px}
-nav.tabs{display:grid;grid-template-columns:repeat(4,1fr)}
-nav.tabs button{min-height:58px;border:0;background:none;font-size:12px;font-weight:700;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-nav.tabs button[aria-current=page]{color:var(--accent)}
-nav.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid #F2A900;outline-offset:2px}
+[hidden]{display:none!important}
+
+/* header */
+.top{background:var(--bar);color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;position:sticky;top:0;z-index:20}
+.top .line1{display:flex;align-items:center;gap:10px}
+.top h1{margin:0;font:700 28px/1 var(--disp);letter-spacing:.02em;flex:1}
+.top .who{font-size:14px;opacity:.92}
+.ibtn{min-width:48px;min-height:48px;border:2px solid rgba(255,255,255,.7);background:transparent;color:#fff;border-radius:8px;font-weight:700;padding:0 12px}
+.ibtn svg{width:24px;height:24px;vertical-align:middle}
+.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.state{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:14px}
+.dot{width:12px;height:12px;border-radius:50%;background:#6FE29B;flex:none}
+.dot.demo{background:#FFD27A}.dot.off{background:#FF8A80}
+.banner{background:var(--ambert);color:#4A2700;border-bottom:3px solid var(--amber);padding:10px 14px;font-weight:700}
+.banner.bad{background:var(--redt);color:#650F08;border-color:var(--red)}
+
+/* layout */
+main{max-width:720px;margin:0 auto;padding:12px 12px calc(150px + env(safe-area-inset-bottom,0px));outline:none}
+h2.sec{font:700 24px/1.1 var(--disp);letter-spacing:.02em;margin:22px 2px 10px;display:flex;align-items:baseline;gap:10px}
+h2.sec small{font:400 15px var(--body);color:var(--ink2)}
+h2.view{font:700 30px/1.05 var(--disp);margin:6px 2px 4px}
+p.hint{margin:0 2px 12px;color:var(--ink2);font-size:16px}
+.empty{background:var(--card);border:2px dashed var(--line);border-radius:8px;padding:16px;color:var(--ink2)}
+
+/* rows */
+.row{background:var(--card);border:2px solid var(--line);border-left:10px solid var(--leaf);border-radius:8px;padding:12px 14px;margin-bottom:10px;position:relative}
+.row[data-go]{cursor:pointer}
+.row.active{border-left-color:var(--leaf)}
+.row.paused,.row.attn{border-left-color:#D98200}
+.row.wait,.row.routine{border-left-color:var(--blue)}
+.row.must,.row.crit{border-left-color:var(--red)}
+.row.sev1{border-left-color:#7A8F80}.row.sev2{border-left-color:#D98200}.row.sev3{border-left-color:#C2410C}.row.sev4{border-left-color:var(--red)}
+.rowtop{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.bed{font:700 32px/1 var(--disp);letter-spacing:.01em}
+.act{font-weight:700;font-size:18px;margin-top:4px}
+.sub{color:var(--ink2);font-size:16px;margin-top:2px}
+.facts{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:16px;flex-wrap:wrap}
+.facts b{font-weight:700}
+.tag{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:700;font-size:14px;border:2px solid currentColor;white-space:nowrap}
+.tag.active{color:var(--leaf)}.tag.paused{color:var(--amber);background:var(--ambert)}.tag.wait{color:var(--blue)}
+.tag.must{color:var(--red)}.tag.ok{color:var(--leaf)}.tag.warn{color:var(--amber)}
+.strip{margin-top:8px;padding:8px 10px;border-radius:6px;font-weight:700;font-size:15px}
+.strip.pause{background:var(--ambert);color:#4A2700}
+.strip.swap{background:var(--bluet);color:#0F2F55}
+.btns{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.btns .btn{flex:1 1 140px}
+.chev{width:26px;height:26px;flex:none;color:var(--ink2)}
+.qrow{display:flex;gap:12px;align-items:center}
+.qrow .grow{flex:1;min-width:0}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.meter{height:10px;background:#D7E1DA;border-radius:5px;margin-top:8px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--leaf)}
+
+/* buttons, chips, forms */
+.btn{min-height:52px;padding:0 18px;border:2px solid var(--ink);background:#fff;border-radius:8px;font-weight:700;font-size:17px}
+.btn.primary{background:var(--leaf);border-color:var(--leafd);color:#fff}
+.btn.danger{background:var(--red);border-color:#7E140D;color:#fff}
+.btn.sm{min-height:46px;font-size:16px;padding:0 14px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.chip{min-height:46px;padding:0 14px;border:2px solid var(--ink);background:#fff;border-radius:999px;font-weight:700;font-size:16px}
+.chip[aria-pressed="true"]{background:var(--ink);color:#fff}
+label{display:block;font-weight:700;margin:14px 0 6px}
+input,select,textarea{width:100%;min-height:52px;padding:10px 12px;border:2px solid var(--ink);border-radius:8px;background:#fff;font-size:17px}
+textarea{min-height:92px;resize:vertical}
+.find{display:flex;gap:8px;margin:8px 0 4px}
+.find input{flex:1}
+.find .btn{flex:none}
+.err{background:var(--redt);color:#650F08;border:2px solid var(--red);padding:10px 12px;border-radius:8px;font-weight:700;margin:14px 0 0}
+.note{background:var(--ambert);color:#4A2700;border-radius:8px;padding:10px 12px;margin:12px 0;font-weight:700}
+.check{display:flex;gap:10px;align-items:center;padding:10px 12px;border:2px solid var(--line);border-radius:8px;margin-bottom:8px;background:#fff}
+.check .tag{margin-left:auto}
+.check.miss{border-color:var(--amber);background:#FFF6E0}
+.check .t{font-weight:700}
+.tick{margin:14px 0 0;display:flex;gap:10px;align-items:center;font-weight:700}
+.tick input{width:28px;min-height:28px;flex:none}
+
+/* nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:3px solid var(--bar);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0px);z-index:30}
+nav.tabs button{border:0;background:transparent;min-height:64px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:700;color:var(--ink2);position:relative}
+nav.tabs svg{width:24px;height:24px}
+nav.tabs button[aria-current="page"]{background:var(--leaft);color:var(--leafd);box-shadow:inset 0 4px 0 var(--leaf)}
+.badge{position:absolute;top:3px;right:calc(50% - 24px);min-width:22px;height:22px;border-radius:11px;background:var(--red);color:#fff;font-size:13px;line-height:22px;text-align:center;padding:0 5px}
+.badge.soft{background:var(--blue)}
+.fab{position:fixed;right:14px;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:25;min-height:56px;padding:0 20px;border-radius:28px;border:2px solid var(--leafd);background:var(--leaf);color:#fff;font-weight:700;font-size:17px;box-shadow:0 4px 0 var(--leafd)}
+
 /* sheet */
-#sheet{position:fixed;inset:0;z-index:20;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--bg);width:100%;max-width:460px;max-height:92%;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
-.sheet .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;max-width:90%;text-align:center}
-.login{max-width:420px;margin:0 auto;padding:32px 16px;display:flex;flex-direction:column;gap:18px}
-.login h1{font-size:26px}
-.center{text-align:center}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-.thumb{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
-.scanbox{position:relative;aspect-ratio:1/1;max-width:100%;background:#000;border-radius:14px;overflow:hidden}
-.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
-.reticle{position:absolute;inset:16%;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
-.scanbtn{min-height:64px;font-size:18px;width:100%}
-.scanbtn svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.empty{border:1.5px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted)}
-.irr{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 14px}
-.irr summary{font-weight:700;cursor:pointer;min-height:40px;display:flex;align-items:center}
-.irr .kv{margin-top:8px}
+#sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
+#sheet .scrim{position:absolute;inset:0;background:rgba(14,36,24,.6)}
+#sheet .panel{position:relative;background:#fff;width:100%;max-width:640px;max-height:92vh;display:flex;flex-direction:column;border-radius:16px 16px 0 0;border-top:6px solid var(--leaf);animation:rise .18s ease-out}
+@keyframes rise{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
+#sheet header{display:flex;align-items:center;gap:10px;padding:12px 16px 4px}
+#sheet h2{margin:0;font:700 28px/1.05 var(--disp);flex:1}
+#sheet .x{min-width:48px;min-height:48px;font-size:30px;border:2px solid var(--ink);background:#fff;border-radius:8px;line-height:1}
+#sheet .body{padding:4px 16px 12px;overflow:auto;flex:1}
+#sheet footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:2px solid var(--line);display:flex;gap:10px;flex-wrap:wrap}
+#sheet footer .btn{flex:1 1 150px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0}
+.kv dt{color:var(--ink2)}.kv dd{margin:0;font-weight:700}
 
-/* ---- VPOS-style worker layout: green brand bar, rounded tab strip on top, session cards ---- */
-header.top{background:#14452a;color:#fff;border-bottom:0;padding:14px 16px;gap:12px;top:0}
-.logo{width:56px;height:56px;border-radius:12px;background:#f3eedf;display:flex;align-items:center;justify-content:center;flex:none;color:#1c6b43;font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:-.03em}
-header.top .brand{color:#fff;font-size:19px}header.top .brand small{color:#cfe6d7;font-size:14px;font-weight:600}
-header.top .pill i{background:#4ade80!important}header.top .pill{background:rgba(255,255,255,.14);border-color:transparent;color:#fff;padding:7px 12px;font-size:13px}
-.burger{width:44px;height:44px;border:0;background:none;color:#fff;font-size:30px;line-height:1;padding:0}
-nav.strip{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:5px;margin:12px 14px 0}
-nav.strip::-webkit-scrollbar{display:none}
-nav.strip button{flex:1 0 auto;border:0;background:none;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px;color:var(--muted);white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:6px}
-nav.strip button[aria-current=page]{background:#245430;color:#fff}
-.stitle{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.stitle h2{font-size:22px}
-.btn.line{background:var(--surface);border:2px solid var(--accent);color:var(--accent);min-height:52px;padding:0 26px}
-.scard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
-.scard .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.scard .big{font-family:var(--f-display);font-weight:800;font-size:34px;line-height:1.05;text-align:right;letter-spacing:-.02em}
-.badge{display:inline-block;background:#2b6a4a;color:#fff;font-size:12px;font-weight:800;letter-spacing:.05em;border-radius:999px;padding:3px 10px}
-.scard .bed{font-family:var(--f-display);font-weight:800;font-size:22px}
-.scard .by{color:#1a5fb4;font-weight:700;font-size:14px}.scard .at{color:#7a3fa8;font-weight:600;font-size:14px}
-.btn.scan{background:#2b6a3d;color:#fff;border-color:#2b6a3d;width:100%;min-height:54px;font-size:17px}
-.btn.start{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);width:100%;min-height:54px;font-size:17px}
-.btn.big{width:100%;min-height:56px;font-size:17px;background:#2b6a3d;color:#fff;border-color:#2b6a3d}
-@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+/* toast, scan */
+#toast{position:fixed;left:12px;right:12px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;background:var(--ink);color:#fff;padding:14px 16px;border-radius:10px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+#toast.bad{background:var(--red)}
+#scan{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column}
+#scan video{flex:1;width:100%;object-fit:cover;min-height:0}
+#scan .bar{padding:14px;background:#000;color:#fff;display:flex;gap:12px;align-items:center}
+#scan .bar p{margin:0;flex:1;font-weight:700}
+
+/* login */
+.login{max-width:440px;margin:0 auto;padding:calc(40px + env(safe-area-inset-top,0px)) 20px 40px}
+.login h1{font:700 52px/.95 var(--disp);margin:0 0 6px;color:var(--leafd)}
+.login p{color:var(--ink2);margin:0 0 18px}
+.login .btn{width:100%;margin-top:18px}
+.login .demo{margin-top:20px}
+
+.ops{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.ops h3{margin:0 0 10px;font-family:var(--disp);font-size:20px}
+.ops-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ops-tile{background:var(--leaft);border-radius:10px;padding:10px 6px;text-align:center}
+.ops-tile.warn{background:var(--ambert)}
+.ops-tile b{display:block;font-family:var(--disp);font-size:32px;line-height:1.05}
+.ops-tile span{font-size:13px;font-weight:700;color:var(--ink2)}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.mtile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 12px;text-align:left;display:flex;flex-direction:column;gap:6px;min-height:104px}
+.mtile svg{width:26px;height:26px;color:var(--leaf)}
+.mtile b{font-size:17px}
+.mtile span{font-size:13px;color:var(--ink2)}
+.water{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:12px}
+.water>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;min-height:44px;padding:4px 0}
+.water>summary::-webkit-details-marker{display:none}
+.water>summary b{font-family:var(--disp);font-size:19px}
+.water>summary .sub{font-size:14px}
+.water>summary::after{content:'\25BE';margin-left:4px;color:var(--ink2)}
+.water[open]>summary::after{content:'\25B4'}
+.wline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.wline b{font-family:var(--disp);font-size:17px}
+.subh{font-family:var(--disp);font-size:17px;margin:12px 0 2px}
+.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 8px}
+.bulk .mu{font-size:14px}
+input.vsel{width:24px;height:24px;accent-color:var(--leaf)}
+.tt{margin:6px 0 10px;flex-wrap:wrap}
+.row.cq{padding:9px 12px}
+.row.cq .act{font-size:16px;font-weight:600}
+.row.cq .sub{font-size:13px;margin-top:0;line-height:1.3}
+.row.cq .bed{font-size:14px;margin-bottom:0}
+@media (min-width:760px){ nav.tabs{max-width:720px;left:50%;right:auto;width:720px;transform:translateX(-50%);border-left:3px solid var(--bar);border-right:3px solid var(--bar)} }
+@media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+.water{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px}
+.water>h2{margin:0 0 8px}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wbay{border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.wbay .kv{font-size:14px;margin:4px 0}
+.verbatim{white-space:pre-wrap;background:var(--page);border-radius:6px;padding:6px 8px;margin-top:4px;overflow-wrap:anywhere}
+@media (max-width:360px){.wgrid{grid-template-columns:1fr}}
+.bedpick{display:flex;align-items:center;gap:10px;margin:0;padding:8px 4px;font-weight:600;min-height:44px}
+.bedpick input{width:22px;height:22px;flex:none;margin:0}
+.baygrp{margin:12px 0 2px;font-size:13px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
 </style>
-
-<div class="shell">
-  <header class="top" id="top"></header>
-  <nav class="strip" id="tabs" hidden></nav>
-  <main id="app"></main>
-</div>
-<div class="dock" id="dock" hidden><div class="dock-in"><div id="sbar"></div></div></div>
+</head>
+<body>
+<div id="app"></div>
 <div id="sheet" hidden></div>
-<div id="toast" hidden></div>
+<div id="scan" hidden>
+  <video id="scanVideo" playsinline muted></video>
+  <div class="bar"><p id="scanMsg">Point the camera at the bed QR code.</p><button class="btn" id="scanStop" type="button">Cancel</button></div>
+</div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
+<noscript>This app needs JavaScript.</noscript>
 
 <script>
-const D={beds:[],bays:[],acts:[],qr:{}};   // filled from the workbook (ACTIVITIES_REFERENCE, GH_BED_MASTER) on sign-in
-const API_URL='https://script.google.com/macros/s/AKfycbxI5EoHK-uRAthC9-V6X1xkXaNvGJYuBmOyI4ox7xeNiTw6rmRPA6mWbw01wKzTbtw5Aw/exec';
-const PHASES=['Propagation','Pre-Planting','Planting','Maintenance','IPM & Calibration','Harvest','Post-Harvest'];
-// letters only, so the manager script's numeric SESS-000123 counter is not disturbed
-const newSid=()=>'SESS-'+Array.from({length:8},()=>String.fromCharCode(65+Math.floor(Math.random()*26))).join('');
-const phases=()=>PHASES.concat([...new Set(D.acts.map(a=>a.phase))].filter(p=>p&&!PHASES.includes(p)));
-const PAUSE=['Break','Lunch','End of Day','Equipment','Other'];
-const SEV=['Low','Moderate','High','Critical'];
-// QR plaque gate: printed bed tags read 'NGQR-GH-*'. A Start action is only enabled once the worker has scanned
-// the plaque on THIS bed; the scan is single-use (cleared once it starts a task) and expires after 15 minutes.
-const PLAQUE_RE=/^NGQR-GH-/i;
-const SCAN_TTL_MS=15*60*1000;
-// Activities this counts as nutrient/fertigation work, for the manual 'Log fertigation' action on the task card.
-const FERT_RE=/fert|nutri|feed/i;
-const ISSUE_CATS=['Equipment failure','Safety concern','Blocked bed','Irrigation / fertigation','Climate control','Supplies'];
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const bedBy=id=>D.beds.find(b=>b.id===id), actBy=id=>D.acts.find(a=>a.id===id);
-const STAGE={PRE_PLANTING:'Planned',GROWING:'Growing',HARVEST_READY:'Ready to harvest',HARVEST_COMPLETE:'Harvest done'};
-const bayBy=id=>D.bays.find(b=>b.id===id);
-/* ---------- storage ----------
-   Sign-in is kept per TAB (sessionStorage): two tabs can be signed in as two different workers at the same time,
-   and signing out in one tab never touches the other. Each worker's offline data and unsynced queue live under
-   their own key (ghw.v2.<id>) so accounts never overwrite each other.
-   "Keep me signed in on this device" also stores the sign-in in localStorage, so a closed tab reopens signed in. */
-const AUTH='ghw.auth', DKEY=id=>'ghw.v2.'+id;
-let S={user:null,token:null,sessions:[],cohorts:{},log:[],scouts:[],issues:[],fertLogs:[],handed:[],queue:[],ref:null,seeded:{}};
-let ui={tab:'today',bay:'GH-1',bed:null,q:'',scout:null,issue:null,online:navigator.onLine,remember:false,scan:null};
-function readAuth(){
-  try{localStorage.removeItem(AUTH)}catch(e){}   // older builds kept a shared sign-in here; a new tab must never inherit it
-  try{const a=JSON.parse(sessionStorage.getItem(AUTH)||'null');if(a&&a.token&&a.user)return a}catch(e){}
+'use strict';
+/* ====================================================================================
+   GH Manager (GH-Managerapp.html): manager and founder console for the VPOS-GH greenhouse system.
+   Talks to Code_GH.gs (the Apps Script web app that is bound to the VPOS-GH sheet).
+
+   SETUP: deploy Code_GH.gs as a Web app (Execute as: Me, Who has access: Anyone),
+   then paste the /exec URL between the quotes below.
+   Set to the GH SCRIPT deployment (version 4). Leave it empty to run in demo mode with built-in sample data (PIN 1234).
+   ==================================================================================== */
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxI5EoHK-uRAthC9-V6X1xkXaNvGJYuBmOyI4ox7xeNiTw6rmRPA6mWbw01wKzTbtw5Aw/exec';
+const REQUEST_TIMEOUT_MS = 60000;
+const BOARD_REFRESH_MS = 60000;
+
+const MANAGER_ROLES = ['manager', 'founder', 'owner'];
+const DEMO = !WEB_APP_URL;
+
+/* ---------- state (the session token lives only here, in memory) ---------- */
+const S = {
+  token: null, user: null, tab: 'today', loadedAt: 0, syncAt: 0, sync: null, netErr: '', online: navigator.onLine,
+  boardFilter: 'all', lookup: '', scoutBed: '', scoutDomain: '', scoutSev: 0, logWorker: '', logBed: '', logView: 'done',
+  showAllRoutine: false, showAllGrowing: false, reassigned: {}, reassignLog: [], sheet: null, refreshing: false, again: false,
+  users: [], loginErr: '', vsel: new Set(), water: {data: null, gh4: null, at: 0, err: '', busy: false}
+};
+let D = emptyData();
+
+/* ---------- small helpers ---------- */
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const nk = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+// Tolerant field reader: tries the exact keys, then any key that matches ignoring case, underscores and spaces.
+function g(o, ...keys) {
+  if (!o || typeof o !== 'object') return undefined;
+  for (const k of keys) if (o[k] !== undefined && o[k] !== null) return o[k];
+  const map = {};
+  Object.keys(o).forEach(k => { map[nk(k)] = k; });
+  for (const k of keys) { const real = map[nk(k)]; if (real !== undefined && o[real] !== undefined && o[real] !== null) return o[real]; }
+  return undefined;
+}
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => ymd(new Date());
+const parseDay = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? new Date(String(s).slice(0, 10) + 'T00:00:00') : null;
+const dayDiff = (a, b) => { const x = parseDay(a), y = parseDay(b); return x && y ? Math.round((x - y) / 86400000) : NaN; };
+const fmtDay = s => { const d = parseDay(s); return d ? d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'}) : 'no date'; };
+const fmtStamp = ts => { if (!ts) return ''; const d = new Date(ts); return d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}) + ', ' + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
+const fmtTime = ts => ts ? new Date(ts).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+const fmtMins = m => m === '' || m == null || isNaN(m) ? '' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const yes = v => v === true || ['yes', 'true'].includes(String(v).toLowerCase());
+const cropName = n => String(n || '').replace(/-GH$/, '');
+function ago(ts) {
+  if (!ts) return '';
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+  if (m < 1440) return Math.floor(m / 60) + ' h ago';
+  return Math.floor(m / 1440) + ' d ago';
+}
+function dayHead(ts) {
+  const d = ymd(new Date(ts)), t = today();
+  if (d === t) return 'Today'; if (dayDiff(t, d) === 1) return 'Yesterday';
+  return fmtDay(d);
+}
+const SEV = ['Low', 'Moderate', 'High', 'Critical'];
+const sevLabel = n => SEV[Math.max(1, Math.min(4, Number(n) || 1)) - 1];
+
+const ICON = {
+  board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1"/></svg>',
+  today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l2 2 3-3M4 14l2 2 3-3"/><path d="M12 7h8M12 15h8"/></svg>',
+  verify: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
+  ready: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20c0-9 5-15 15-16 0 10-6 15-15 16z"/><path d="M5 20c2-5 5-8 9-10"/></svg>',
+  done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-7"/></svg>',
+  scout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
+  log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
+  swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>',
+  water: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
+};
+
+/* ---------- data model ---------- */
+function emptyData() { return {beds: [], bays: [], cohorts: [], proposals: [], pendingWork: [], gates: [], tasks: [], swaps: [], workers: [], done: {}, history: [], activities: [], bedMap: {}, actByName: {}, cohortsByBed: {}, at: 0}; }
+
+function normLoad(r) {
+  const d = emptyData();
+  d.beds = (g(r, 'beds') || []).map(b => ({id: String(g(b, 'id', 'bedId', 'Bed_ID')), bay: String(g(b, 'bay', 'Bay_ID') || ''), len: g(b, 'len', 'Length_ft'), ok: g(b, 'ok') !== false}));
+  d.bays = (g(r, 'bays') || []).map(b => Array.isArray(b) ? {id: String(b[0]), name: b[1]} : {id: String(g(b, 'id', 'Bay_ID')), name: g(b, 'name', 'Bay_Name')});
+  d.cohorts = (g(r, 'cohorts') || []).map(c => ({id: String(g(c, 'id', 'Cohort_ID')), crop: cropName(g(c, 'crop', 'Crop_Name')), bed: String(g(c, 'bed', 'Bed_ID') || ''),
+    stage: String(g(c, 'stage', 'Cohort_Status') || '').toUpperCase(), ver: yes(g(c, 'ver', 'Planting_Verified')), dl: g(c, 'dl') || 'Planting date',
+    dob: g(c, 'dob') || '', hs: g(c, 'hs') || '', he: g(c, 'he') || '', pm: String(g(c, 'pm') || '').toUpperCase()}));
+  d.proposals = (g(r, 'proposals') || []).map(p => ({id: String(g(p, 'id', 'Planned_Cohort_ID')), crop: cropName(g(p, 'crop', 'Crop_Name')), rec: g(p, 'rec', 'Recommended_Bed_ID') || '', date: g(p, 'date', 'Planned_DOB') || ''}));
+  d.tasks = (g(r, 'tasks') || []).map(t => {
+    const st = String(g(t, 'st', 'Status') || '').toUpperCase();
+    return {sid: String(g(t, 'sid', 'Session_ID')), bed: String(g(t, 'bed', 'Bed_ID') || ''), act: g(t, 'act', 'Activity_Name') || '', w: String(g(t, 'w', 'Worker_ID') || ''),
+      date: g(t, 'date', 'Assigned_Time') || '', st, mins: g(t, 'mins', 'Elapsed_Minutes') === undefined ? '' : g(t, 'mins', 'Elapsed_Minutes'), pr: g(t, 'pr') || '',
+      rf: g(t, 'rf', 'reassignedFrom', 'Reassigned_From') || '', kind: st === 'PAUSED' ? 'paused' : ['ACTIVE', 'IN_PROGRESS', 'STARTED', 'RUNNING'].includes(st) ? 'active' : 'wait'};
+  });
+  d.workers = (g(r, 'workers') || []).map(w => ({id: String(g(w, 'id', 'Worker_ID')), name: g(w, 'name', 'Name') || g(w, 'id')}));
+  d.swaps = (g(r, 'swaps') || []).map(x => ({sid: String(g(x, 'sid') || ''), bed: g(x, 'bed') || '', act: g(x, 'act') || '', from: String(g(x, 'from') || ''), to: String(g(x, 'to') || ''),
+    by: g(x, 'by') || '', note: g(x, 'note') || '', at: g(x, 'at') || null})).sort((a, b) => (b.at || 0) - (a.at || 0));
+  d.pendingWork = (g(r, 'pendingWork') || []).map(w => ({phase: g(w, 'phase') || '', id: String(g(w, 'id')), bed: String(g(w, 'bed') || ''), act: g(w, 'act') || '', worker: g(w, 'worker') || '', end: g(w, 'end') || null, min: g(w, 'min'), qty: g(w, 'qty') || '', cohort: g(w, 'cohort') || ''}));
+  d.done = g(r, 'done') || {};
+  d.gates = g(r, 'gates') || [];
+  d.history = g(r, 'history') || [];
+  d.activities = (g(r, 'activities') || []).map(a => ({id: g(a, 'id', 'Activity_ID'), name: g(a, 'name', 'Activity_Name'), group: g(a, 'group', 'Activity_Group') || 'Other', phase: g(a, 'phase', 'Activity_Phase') || '',
+    pre: String(g(a, 'pre', 'Prerequisite_Activity_ID') || ''), req: yes(g(a, 'req', 'Required_For_Availability')), cnt: yes(g(a, 'cnt', 'Requires_Count')), unit: g(a, 'unit', 'Default_Unit') || ''}));
+  d.beds.forEach(b => { d.bedMap[b.id] = b; });
+  d.activities.forEach(a => { d.actByName[a.name] = a; });
+  d.cohorts.forEach(c => { (d.cohortsByBed[c.bed] = d.cohortsByBed[c.bed] || []).push(c); });
+  d.at = Date.now();
+  return d;
+}
+function normSync(r) {
+  return {
+    log: (g(r, 'log') || []).map(l => ({bed: g(l, 'bedId', 'bed', 'Bed_ID') || '', act: g(l, 'act', 'Activity_Name') || '', worker: g(l, 'worker', 'Worker_ID') || '', end: g(l, 'end', 'End_Time') || null,
+      min: g(l, 'min', 'Elapsed_Minutes'), qty: g(l, 'qty', 'Quantity') || '', flag: !!g(l, 'flag'), rf: g(l, 'rf', 'reassignedFrom', 'Reassigned_From') || '', id: String(g(l, 'id') || ''), ver: !!g(l, 'ver'), verBy: g(l, 'verBy') || '', ovr: !!g(l, 'ovr')})),
+    scouts: (g(r, 'scouts') || []).map(s => ({id: String(g(s, 'id', 'Finding_ID')), workerId: g(s, 'workerId', 'Worker_ID') || '', bed: g(s, 'bedId', 'bed', 'Bed_ID') || '',
+      domains: Array.isArray(g(s, 'domains', 'Domains')) ? g(s, 'domains', 'Domains') : String(g(s, 'domains', 'Domains') || '').split(';').filter(Boolean),
+      sev: Number(g(s, 'sev', 'Severity')) || 1, note: g(s, 'note', 'Notes') || '', at: g(s, 'at', 'Logged_At') || null}))
+  };
+}
+
+const wname = id => { const w = D.workers.find(x => x.id.toLowerCase() === String(id).toLowerCase()); return w ? w.name : (S.user && S.user.id === id ? S.user.name : (id || 'Unassigned')); };
+const bayName = id => { const b = D.bays.find(x => x.id === id); return b ? b.name : id; };
+const cohortsOn = bed => D.cohortsByBed[bed] || [];
+const tasksOn = bed => D.tasks.filter(t => t.bed === bed);
+const phaseOf = name => (D.actByName[name] || {}).phase || '';
+const hasOpenPhase = (bed, phase) => tasksOn(bed).some(t => phaseOf(t.act) === phase);
+const LIVE = ['PRE_PLANTING', 'GROWING', 'HARVEST_READY'];
+function minsNow(t) { if (t.mins === '' || t.mins == null) return ''; return t.kind === 'active' ? Number(t.mins) + Math.max(0, Math.floor((Date.now() - D.at) / 60000)) : Number(t.mins); }
+
+// The bed checklist is flat: every required post-harvest and pre-planting step must be done and verified, in any order.
+// Plant material check: the transplant step applies to transplant crops, the seed step to direct-seeded crops (CROP_REFERENCE.Planting_Method, sent as cohort.pm).
+const PMT = 'Plant Material (Transplant)', PMS = 'Plant Material (Direct Seed)';
+const PM_ASK = {[PMT]: 'Is the plant ready to be transplanted?', [PMS]: 'Are the seeds ready for seeding?'};
+const pmSkip = (a, c) => !!a && ((a.group === PMT && !(c && c.pm === 'TRANSPLANT')) || (a.group === PMS && !(c && c.pm === 'DIRECT_SEED')));
+const gateCohort = bed => cohortsOn(bed).find(c => c.stage === 'PRE_PLANTING') || null;
+const SEC = {1: 'Step 1: Bed base reset (post-harvest and clean-up)', 2: 'Step 2: Infrastructure prep (pre-planting)', 3: 'Step 3: Plant material check'};
+const secOf = a => !a ? 2 : (a.group === PMT || a.group === PMS) ? 3 : (/^harvest$|post-?harvest/i.test(a.phase) || a.group === 'Bed Preparation') ? 1 : 2;
+// Prep that must be done before a bed can be verified ready for planting (Pre-Planting activities marked required).
+function prepNeeds(bed) {
+  const c = gateCohort(bed), gate = (D.gates || []).find(x => x.bed === bed && x.kind === 'prep');
+  if (gate) return gate.steps.filter(s => !pmSkip(D.actByName[s.act], c)).map(s => ({key: s.id, label: s.act, ok: String(s.status).toUpperCase() === 'VERIFIED', act: s.act}));
+  const done = D.done[bed] || [];
+  return D.activities.filter(a => a.req && /pre-?planting/i.test(a.phase) && !pmSkip(a, c)).sort((x, y) => secOf(x) - secOf(y) || String(x.id).localeCompare(String(y.id), undefined, {numeric: true}))
+    .map(a => ({key: a.id, label: a.name + (PM_ASK[a.group] ? ' - ' + PM_ASK[a.group] : ''), ok: done.includes(a.name), act: a.name}));
+}
+// Which harvest activity fits a bay, from the "(Bay 4)" or "(Bays 2 & 3)" in its name.
+function harvestActFor(bed) {
+  const bay = (String(bed).match(/^GH-(\d)/) || [])[1];
+  const acts = D.activities.filter(a => /^harvest$/i.test(a.phase));
+  return acts.find(a => { const m = String(a.name).match(/\(Bays? ([^)]*)\)/); return m && bay && m[1].includes(bay); }) || acts[0] || null;
+}
+// Turnover: a harvest recorded (when the crop was harvested), plus every required Post-Harvest activity.
+function turnoverNeeds(bed) {
+  const gate = (D.gates || []).find(x => x.bed === bed && x.kind === 'turnover');
+  if (gate) return gate.steps.map(s => ({key: s.id, label: s.act, ok: String(s.status).toUpperCase() === 'VERIFIED', act: s.act}));
+  const done = D.done[bed] || [], items = [];
+  const harvested = cohortsOn(bed).some(c => c.stage === 'HARVEST_COMPLETE');
+  const hActs = D.activities.filter(a => a.req && /^harvest$/i.test(a.phase));
+  if (harvested && hActs.length) { const fit = harvestActFor(bed); items.push({key: 'harvest', label: 'Harvest recorded', ok: hActs.some(a => done.includes(a.name)), act: fit ? fit.name : hActs[0].name, noDispatch: true}); }
+  D.activities.filter(a => a.req && /post-?harvest/i.test(a.phase)).forEach(a => items.push({key: a.id, label: a.name, ok: done.includes(a.name), act: a.name}));
+  return items;
+}
+// Every required step a bed must clear, as a flat checklist (any order): the server's gate steps, minus the plant material step that does not fit the crop.
+// status: OPEN, ASSIGNED, IN_PROGRESS, DONE (waiting for verification) or VERIFIED. gate is always true: only required steps are listed.
+function turnoverSteps(bed) {
+  const gate = (D.gates || []).find(x => x.bed === bed && (x.kind === 'turnover' || !x.cohort));
+  const log = S.sync ? S.sync.log : [], c = gateCohort(bed);
+  const base = gate ? gate.steps.map(s => ({label: s.act, status: String(s.status || 'OPEN').toUpperCase(), gate: true}))
+    : turnoverNeeds(bed).map(n => ({label: n.label, status: !n.ok ? 'OPEN' : (log.some(l => l.bed === bed && l.act === n.act && l.ver) ? 'VERIFIED' : 'DONE'), gate: true}));
+  const main = base.filter(st => !pmSkip(D.actByName[st.label], c)).map(st => Object.assign(st, {wait: null}));
+  const have = new Set(base.map(x => x.label)), done = D.done[bed] || [], bay = String(((D.bedMap[bed] || {}).bay || bed)).replace(/\D/g, '').slice(0, 1);
+  const turn = cohortsOn(bed).some(x => x.stage === 'HARVEST_COMPLETE' || x.stage === 'TERMINATED') || (gate && gate.kind === 'turnover'), hist = (D.history || []).some(h => h.bed === bed);
+  D.activities.filter(a => (/^(post-?harvest|pre-?planting)$/i.test(a.phase) || (turn && /^harvest$/i.test(a.phase))) && !have.has(a.name)).forEach(a => {
+    const m = String(a.name).match(/\(Bays? ([\d &]+)\)/); if (m && bay && !m[1].split(/\D+/).includes(bay)) return;
+    const prep = /pre-?planting/i.test(a.phase), skip = pmSkip(a, c);
+    const ok = done.includes(a.name), vf = ok && log.some(l => l.bed === bed && l.act === a.name && l.ver);
+    main.push({label: a.name, status: ok ? (vf ? 'VERIFIED' : 'DONE') : 'INFO', gate: false, wait: null,
+      note: skip ? (c ? (a.group === PMT ? 'transplant crops only' : 'direct-seeded crops only') : 'applies once a crop is assigned') : (turn && prep) ? 'starts after turnover' : (!turn && !prep) ? (hist ? 'cleared at turnover' : 'no previous harvest') : 'optional'});
+  });
+  const idOf = x => (D.actByName[x.label] || {}).id || '';
+  return main.sort((x, y) => secOf(D.actByName[x.label]) - secOf(D.actByName[y.label]) || idOf(x).localeCompare(idOf(y), undefined, {numeric: true}) || String(x.label).localeCompare(String(y.label)));
+}
+const gateSteps = bed => turnoverSteps(bed).filter(x => x.gate);
+// Activities are shown with their reference ID (Act-<Phase>-<n>) ahead of the name; unknown names are shown as they are.
+const an = name => { const a = D.actByName[name]; return a && a.id ? a.id + ' ' + name : String(name == null ? '' : name); };
+// Beds with no crop waiting that are being reset: every required step must be verified before they are ready for the next planting.
+const resetBeds = () => (D.gates || []).filter(x => x.kind === 'prep' && !x.cohort).map(x => x.bed);
+// A finished log entry counts as verified when the log says so, or when the bed's gate shows that same step as verified.
+function logVerified(l) {
+  if (l.ver) return {by: l.verBy};
+  for (const gt of (D.gates || [])) if (gt.bed === l.bed) for (const st of gt.steps) {
+    if (String(st.status).toUpperCase() === 'VERIFIED' && st.act === l.act && (st.logId && l.id ? st.logId === l.id : Math.abs(Number(st.end) - Number(l.end)) < 60000)) return {by: st.by};
+  }
   return null;
 }
-function writeAuth(){
-  const a=JSON.stringify({token:S.token,user:S.user});
-  try{sessionStorage.setItem(AUTH,a)}catch(e){}
-}
-function clearAuth(){
-  try{sessionStorage.removeItem(AUTH)}catch(e){}
-  try{localStorage.removeItem(AUTH)}catch(e){}
-}
-function loadData(id){
-  let d={};try{d=JSON.parse(localStorage.getItem(DKEY(id))||'{}')||{}}catch(e){}
-  S.sessions=(d.sessions||[]).filter(s=>!s.demo);S.cohorts=d.cohorts||{};S.log=d.log||[];S.scouts=d.scouts||[];S.issues=d.issues||[];
-  S.fertLogs=d.fertLogs||[];
-  S.handed=d.handed||[];S.queue=d.queue||[];S.ref=d.ref||null;
-  if(S.ref)Object.assign(D,S.ref);
-}
-function save(){
-  if(!S.user)return;
-  try{localStorage.setItem(DKEY(S.user.id),JSON.stringify({sessions:S.sessions,cohorts:S.cohorts,log:S.log,scouts:S.scouts,issues:S.issues,fertLogs:S.fertLogs,handed:S.handed,queue:S.queue,ref:S.ref}))}catch(e){}
-}
-// One-time move of unsynced work saved by the older single-account version (ghw.v1) into each worker's own store.
-(function migrateV1(){
-  try{
-    const raw=localStorage.getItem('ghw.v1');if(!raw)return;
-    const o=JSON.parse(raw),by={};
-    (o.queue||[]).forEach(q=>{(by[q.u]=by[q.u]||[]).push(q)});
-    Object.keys(by).forEach(u=>{
-      const k=DKEY(u);if(localStorage.getItem(k))return;
-      const sid=new Set(by[u].map(q=>q.p&&q.p.sessionId).filter(Boolean)),pid=new Set(by[u].map(q=>q.p&&q.p.id).filter(Boolean));
-      localStorage.setItem(k,JSON.stringify({queue:by[u],sessions:(o.sessions||[]).filter(s=>sid.has(s.id)),scouts:(o.scouts||[]).filter(s=>pid.has(s.id)),issues:(o.issues||[]).filter(s=>pid.has(s.id))}));
-    });
-    localStorage.removeItem('ghw.v1');
-  }catch(e){}
-})();
-{const a=readAuth();if(a){S.user=a.user;S.token=a.token;loadData(a.user.id);try{sessionStorage.setItem(AUTH,JSON.stringify(a))}catch(e){}}}
-const bedType=b=>/Soil/.test(b.type)?'Soil row':/Bench/.test(b.type)?'Rolling bench':'Gutter line';
-const bedLabel=b=>b.id;
+const turnoverBeds = () => [...new Set(D.cohorts.filter(c => c.stage === 'HARVEST_COMPLETE' || c.stage === 'TERMINATED').map(c => c.bed))].sort();
+const openBeds = () => D.beds.filter(b => b.ok && !cohortsOn(b.id).length);
 
-/* ---------- time ---------- */
-const fmt=ms=>{ms=Math.max(0,Math.floor(ms/1000));const h=Math.floor(ms/3600),m=Math.floor(ms%3600/60),s=ms%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')};
-const pausedMs=(s,now)=>(s.pauses||[]).reduce((a,p)=>a+((p.resumedAt||now)-p.at),0);
-const elapsed=(s,now=Date.now())=>(s.endAt||now)-s.startAt-pausedMs(s,now);
-const hhmm=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
-const sameDay=t=>new Date(t).toDateString()===new Date().toDateString();
-const liveAll=()=>S.sessions.filter(s=>s.workerId===S.user?.id&&(s.status==='ACTIVE'||s.status==='PAUSED'));
-const live=()=>liveAll()[0];
-const whenTxt=t=>t?(sameDay(t)?hhmm(t):new Date(t).toLocaleDateString([], {month:'short',day:'numeric'})+' '+hhmm(t)):'';
-const descHtml=a=>a&&a.desc?`<div class="desc">${esc(a.desc)}</div>`:'';
-function raHtml(s){
-  const r=s&&s.ra;if(!r)return'';
-  return `<div class="ra"><b>Reassigned</b> ${esc(r.fromName||r.from)} → you${r.byName?' · by '+esc(r.byName):''}${r.at?' · '+whenTxt(r.at):''}${r.origName?' · originally '+esc(r.origName):''}${r.note?`<div class="ranote">“${esc(r.note)}”</div>`:''}</div>`;
+function windowText(c) {
+  const t = today();
+  if (!c.hs) return 'Harvest date not set';
+  const d = dayDiff(c.hs, t);
+  if (d > 0) return 'Harvest window opens in ' + plural(d, 'day') + ', ' + fmtDay(c.hs);
+  if (c.he && dayDiff(c.he, t) < 0) return 'Past the latest harvest date, ' + fmtDay(c.he);
+  return 'Harvest window open since ' + fmtDay(c.hs) + (c.he ? ', closes ' + fmtDay(c.he) : '');
 }
+const STAGE_TEXT = {PRE_PLANTING: 'Waiting to plant', GROWING: 'Growing', HARVEST_READY: 'Ready to harvest', HARVEST_COMPLETE: 'Harvest complete', TERMINATED: 'Crop terminated'};
 
-/* ---------- ui helpers ---------- */
-function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
-function openSheet(html){const s=$('#sheet');s.innerHTML='<div class="sheet" role="dialog" aria-modal="true">'+html+'</div>';s.hidden=false}
-function closeSheet(){stopScan();gate=null;$('#sheet').hidden=true;$('#sheet').innerHTML='';sh=null}
-let sh=null; // sheet working state
-const ICON={
- today:'<svg viewBox="0 0 24 24"><path d="M4 12l8-8 8 8M6 10v10h12V10"/></svg>',
- beds:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>',
- scout:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
- issue:'<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>'};
+/* ---------- API (live Apps Script, or the built-in demo backend) ---------- */
+async function api(action, payload) {
+  const body = Object.assign({action, token: S.token}, payload || {});
+  if (DEMO) return mockApi(action, body);
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(WEB_APP_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body), signal: ctrl.signal, redirect: 'follow'});
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('The server took longer than ' + Math.round(REQUEST_TIMEOUT_MS / 1000) + ' seconds to answer. Try again.');
+    throw new Error('Could not reach the server. Check your signal and try again.');
+  } finally { clearTimeout(timer); }
+  let data;
+  try { data = JSON.parse(await res.text()); } catch (e) { throw new Error('The server sent an unexpected reply. Check that the web app is deployed with access set to Anyone.'); }
+  if (!data || data.ok === false) {
+    const msg = String(g(data, 'error') || 'The request failed.');
+    if (/session expired/i.test(msg) && S.token) expire();
+    throw new Error(msg);
+  }
+  return data;
+}
+function expire() { S.token = null; S.user = null; S.loginErr = 'Your session ended. Sign in again.'; closeSheet(); render(); }
+
+/* ---------- refresh ---------- */
+const needSync = () => ['today', 'verify', 'ready', 'done', 'scout', 'log'].includes(S.tab);
+async function refresh(opts) {
+  if (!S.token) return;
+  if (S.refreshing) { S.again = true; return; }
+  S.refreshing = true; spin(true);
+  try {
+    D = normLoad(await api('load')); S.loadedAt = Date.now(); S.netErr = '';
+    if (needSync() || (opts && opts.sync)) { S.sync = normSync(await api('wSync')); S.syncAt = Date.now(); }
+  } catch (e) { if (!S.token) { S.refreshing = false; return; } S.netErr = e.message; }
+  S.refreshing = false; spin(false);
+  render();
+  if (S.tab === 'today' || S.tab === 'board') loadWater();
+  if (S.again) { S.again = false; refresh(); }
+}
+const spin = on => { const b = $('#btnRefresh'); if (b) b.classList.toggle('spin', on); };
+setInterval(() => { if (S.token && !document.hidden && S.online && !S.sheet && $('#scan').hidden) refresh(); }, BOARD_REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) refresh(); });
+window.addEventListener('online', () => { S.online = true; if (S.token) refresh(); else render(); });
+window.addEventListener('offline', () => { S.online = false; render(); });
+
+/* ---------- queue for the Today view ---------- */
+function buildQueue() {
+  const t = today(), out = [];
+  const add = (pri, go, arg, bed, title, detail, sort) => out.push({pri, go, arg, bed: bed || '', title, detail, sort: sort || '9999'});
+  D.proposals.forEach(p => add('must', 'proposal', p.id, p.rec, 'Approve a bed for ' + p.crop, 'Planned ' + fmtDay(p.date) + (p.rec ? ', suggested ' + p.rec : ''), p.date));
+  D.cohorts.forEach(c => {
+    if (c.stage === 'PRE_PLANTING') {
+      const due = c.dob && dayDiff(c.dob, t) <= 0, soon = c.dob && dayDiff(c.dob, t) <= 3;
+      if (!c.ver) add(soon ? 'must' : 'routine', 'verifyBed', c.id, c.bed, 'Verify the bed is ready for ' + c.crop, (due ? 'Planting was due ' : 'Planting planned ') + fmtDay(c.dob), c.dob);
+      else if (due) add('must', 'plant', c.id, c.bed, 'Record planting of ' + c.crop, 'Bed verified, planting is due', c.dob);
+      else add('routine', 'plant', c.id, c.bed, 'Verified, waiting to plant: ' + c.crop, 'Planned ' + fmtDay(c.dob), c.dob);
+    } else if (c.stage === 'GROWING') {
+      const d = dayDiff(c.hs, t);
+      if (c.hs && d <= 0) add('must', 'verifyReady', c.id, c.bed, 'Check harvest maturity of ' + c.crop, windowText(c), c.hs);
+      else if (c.hs && d <= 3) add('attn', 'verifyReady', c.id, c.bed, c.crop + ' harvest window opens soon', windowText(c), c.hs);
+      else add('routine', 'verifyReady', c.id, c.bed, 'Growing: ' + c.crop, windowText(c), c.hs || '9999');
+    } else if (c.stage === 'HARVEST_READY') {
+      const crew = hasOpenPhase(c.bed, 'Harvest');
+      add(crew ? 'routine' : 'must', 'bed', c.bed, c.bed, crew ? c.crop + ' harvest in progress' : 'Assign a harvest crew for ' + c.crop,
+        crew ? 'Mark the harvest complete when the totes are in' : 'Maturity verified, nobody assigned yet', '0');
+    }
+  });
+  turnoverBeds().forEach(bed => {
+    const needs = turnoverNeeds(bed), left = needs.filter(n => !n.ok).length;
+    if (!left) add('must', 'turnover', bed, bed, 'Verify turnover and release the bed', 'Every required step is done', '0');
+    else add('attn', 'turnover', bed, bed, 'Finish turnover steps', plural(left, 'step') + ' left before the bed can be released', '1');
+  });
+  D.tasks.forEach(tk => {
+    const who = wname(tk.w);
+    if (tk.kind === 'paused') add('attn', 'task', tk.sid, tk.bed, 'Paused: ' + tk.act, who + (tk.pr ? ': ' + tk.pr : ''), '0');
+    else if (tk.kind === 'wait') {
+      const late = tk.date && dayDiff(tk.date, t) < 0;
+      add(late ? 'attn' : 'routine', 'task', tk.sid, tk.bed, tk.act + ', not started', who + ', assigned ' + fmtDay(tk.date), tk.date);
+    }
+  });
+  D.beds.filter(b => !b.ok).forEach(b => add('attn', 'bed', b.id, b.id, 'Bed is not verified for use', 'Workers cannot start tasks here until a manager verifies it', '2'));
+  if (S.sync) S.sync.scouts.filter(s => s.sev >= 3 && s.at && Date.now() - s.at < 3 * 86400000).forEach(s =>
+    add('attn', 'scout', s.id, s.bed, sevLabel(s.sev) + ' scouting finding', (s.domains.join(', ') || 'No category') + (s.note ? ': ' + s.note : ''), '1'));
+  const rank = {must: 0, attn: 1, routine: 2};
+  return out.sort((a, b) => rank[a.pri] - rank[b.pri] || String(a.sort).localeCompare(String(b.sort)) || a.bed.localeCompare(b.bed));
+}
 
 /* ---------- views ---------- */
-function loginView(){
-  return `<div class="login"><div class="center" style="font-size:26px;font-weight:800;color:var(--accent)">Ngapori Ranch</div><h1 class="center">🌱 GH Worker App</h1><p class="muted center" style="margin:0">Sign in with your Worker ID and PIN</p>
-  <form id="lf" class="card" autocomplete="off">
-   <div class="field"><label for="wid">Worker ID</label><input id="wid" type="text" autocapitalize="none" autocorrect="off" value="${esc(ui.wid||'')}" placeholder="e.g. lisa"></div>
-   <div class="field"><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="4-digit PIN"></div>
-   <div id="lerr" class="tag bad" ${ui.loginMsg?'':'hidden'}>${esc(ui.loginMsg||'')}</div>
-   <button class="btn pri" type="submit">Sign in</button></form>
-  </div>`;
-}
-const fmtAt=t=>t?new Date(t).toLocaleString([],{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
-function sessionCard(s){const a=actBy(s.actId)||{name:'(activity)',id:''},b=bedBy(s.bedId),y=b?bayBy(b.bay):null,ok=isVerified(s.bedId);
- return `<div class="scard"><div class="top"><div><span class="badge">WAITING</span><div class="bed" style="margin-top:6px">${esc(s.bedId)}${y?' &middot; '+esc(y.name):''}</div><div class="muted" style="font-size:14px">${a.id?esc(a.id)+': ':''}${esc(a.name)}</div></div><div class="big">Not started</div></div>
-  ${a.desc?'<div class="muted" style="font-size:13px">'+esc(a.desc)+'</div>':''}${raHtml(s)}
-  ${s.byName||s.managerId?'<div class="by">Assigned by '+esc(s.byName||s.managerId)+'</div>':''}${s.assignedAt?'<div class="at">Date assigned: '+esc(fmtAt(s.assignedAt))+'</div>':''}
-  <button class="btn ${ok?'start':'scan'}" data-a="startAssigned" data-id="${s.id}">${ok?'&#9654; Start':'&#128247; Scan bed QR to Start'}</button></div>`}
-function todayView(){
-  const u=S.user, mine=S.sessions.filter(s=>s.workerId===u.id);
-  const cur=liveAll(), assigned=mine.filter(s=>s.status==='ASSIGNED'), done=mine.filter(s=>s.status==='DONE'&&sameDay(s.endAt));
-  let h=`<div class="stitle"><h2>My Active Sessions</h2><button class="btn line" data-a="refresh">Refresh</button></div><div class="muted" style="font-size:14px">Logged in as ${esc(u.name)} (${esc(u.id)})</div>`;
-  if(cur.length)h+=`<section class="sec"><div class="eyebrow">In progress &middot; ${cur.length}</div>${cur.map(taskCard).join('')}</section>`;
-  h+=assigned.length?`<section class="sec"><div class="eyebrow">Assigned to you &middot; ${assigned.length} waiting</div>${assigned.map(sessionCard).join('')}</section>`:(cur.length?'':`<div class="muted">No active tasks right now. Scan a bed to start one.</div>`);
-  h+=`<button class="btn big" data-a="newTask">+ Start New Task</button>`;
-  if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you &rarr; ${esc(x.toName)}${x.at?' &middot; '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">&ldquo;${esc(x.note)}&rdquo;</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
-  if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
-  return h;
-}
-/* S.log is the ranch-wide bed history (also used for each bed's Recent work), so the Log tab keeps only this worker's own entries */
-const myLog=()=>{const n=String(S.user&&S.user.name||'').trim().toLowerCase(),i=String(S.user&&S.user.id||'').trim().toLowerCase();return S.log.filter(l=>{const w=String(l.worker||'').trim().toLowerCase();return w&&(w===n||w===i)})};
-function logView(){const A=myLog(),L=A.slice().reverse().slice(0,200);
-  return `<div class="stitle"><h2>Work Log</h2><span class="muted">${A.length} entries</span></div>`+(L.length?`<div class="list">${L.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s"><span class="bedid">${esc(l.bedId)}</span> ${esc(l.worker||'')} &middot; ${l.end?new Date(l.end).toLocaleDateString():''} &middot; ${l.min} min${l.qty?' &middot; '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged yet.</div>');
-}
-function taskCard(s){
-  const a=actBy(s.actId),b=bedBy(s.bedId),paused=s.status==='PAUSED',coh=S.cohorts[s.bedId];
-  const crop=coh?{name:coh.crop}:null;
-  return `<div class="task ${paused?'paused':''}"><div class="band"></div><div class="in">
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="bedid">${esc(s.bedId)}</span><span class="tag ${paused?'mut':'sun'}">${paused?'Paused · '+esc(s.pauses[s.pauses.length-1].reason):'Running'}</span>${crop?`<span class="tag">${esc(crop.name)}</span>`:''}</div>
-   <div><h2>${esc(a.name)}</h2>${a.desc?`<div class="muted" style="font-size:13px;margin-top:4px">${esc(a.desc)}</div>`:''}${raHtml(s)}</div>
-   ${infraIrrHtml(b,coh)}
-   <div class="timer" data-timer="${s.id}">${fmt(elapsed(s))}</div>
-   <div class="muted" style="font-size:13px">Started ${hhmm(s.startAt)} · paused ${Math.round(pausedMs(s,Date.now())/60000)} min</div>
-   ${FERT_RE.test(a.name)?`<button class="btn sm" data-a="fertLog" data-id="${s.id}" style="align-self:flex-start">Log fertigation</button>`:''}
-   <div class="btns">${paused?`<button class="btn sun" data-a="resume" data-id="${s.id}">Resume</button>`:`<button class="btn" data-a="pause" data-id="${s.id}">Pause</button>`}<button class="btn" data-a="stop" data-id="${s.id}" style="color:var(--bad);border-color:var(--bad)">Stop</button><button class="btn pri" data-a="complete" data-id="${s.id}">Complete</button></div></div></div>`;
-}
-/* read-only: bed infrastructure and the crop's irrigation guidance, as the workbook holds them */
-function infraIrrHtml(b,c){
-  const rows=[];
-  if(b){if(b.infraType)rows.push(['Infrastructure',b.infraType]);if(b.infraProfile)rows.push(['Infra profile',b.infraProfile])}
-  const ci=c&&c.cropIrr;
-  if(ci){if(ci.irrProfileId)rows.push(['Irrigation profile',ci.irrProfileId]);if(ci.irrStage)rows.push(['Irrigation stage',ci.irrStage]);if(ci.heatRule)rows.push(['Heat stress',ci.heatRule]);if(ci.irrNote)rows.push(['Note',ci.irrNote])}
-  if(!rows.length)return '';
-  return `<details class="irr"><summary>Irrigation and infrastructure</summary><dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>`;
-}
-function bedListHtml(){
-  const clean=s=>String(s||'').replace(/\s*\d+$/,''),norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),q=norm(ui.bq);
-  const out=D.bays.map(bay=>{const beds=D.beds.filter(b=>b.bay===bay.id&&(!q||norm(b.id).includes(q)||norm(bay.name).includes(q)));
-    if(!beds.length)return '';
-    return `<section class="sec"><div class="row"><h2>${esc(bay.name)}</h2><span class="muted" style="font-size:13px">${esc(bay.zone)} · ${beds.length} beds</span></div>
-    <div class="muted" style="font-size:13px;margin-top:-4px">${esc(clean(bay.type))}</div>
-    <div class="bedgrid">${beds.map(b=>{const c=S.cohorts[b.id];return `<button class="bedbtn ${c?'full':''}" data-a="openBed" data-id="${b.id}">${b.id.split('-').slice(2).join('')}<small>${c?esc(c.crop.split(' ')[0]):'Empty'}</small></button>`}).join('')}</div></section>`}).join('');
-  return out||(D.beds.length?'<div class="empty">No bed matches that search.</div>':'<div class="empty">Loading beds from the workbook…</div>');
-}
-function bedsView(){
-  return `<div><div class="eyebrow">Scan location</div><h1>Beds</h1></div>
-  <button class="btn pri scanbtn" data-a="scan"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>Scan bed QR code</button>
-  <form id="qf" class="sec"><div class="field"><label for="qr">Or enter the code</label>
-   <div style="display:flex;gap:8px"><input id="qr" type="text" autocapitalize="characters" autocorrect="off" placeholder="GH-2-B03" value="${esc(ui.q)}"><button class="btn" type="submit" style="min-width:84px">Go</button></div></div></form>
-  <div class="field"><label for="bq">Or search beds (no camera needed)</label><input id="bq" type="text" autocapitalize="characters" autocorrect="off" placeholder="Type a bay or bed, like GH-2 or B03" value="${esc(ui.bq||'')}"></div>
-  <div id="bedlist" class="sec">${bedListHtml()}</div>`;
-}
-function bedView(){
-  const b=bedBy(ui.bed);if(!b){ui.tab='beds';return bedsView()}
-  const c=S.cohorts[b.id];
-  const hist=S.log.filter(l=>l.bedId===b.id).slice(-6).reverse(), sc=S.scouts.filter(x=>x.bedId===b.id).slice(-3).reverse();
-  const days=c&&c.planted?Math.floor((Date.now()-Date.parse(c.dob))/864e5):0;
-  return `<button class="btn ghost sm" data-a="tab" data-id="beds" style="align-self:flex-start">← Beds</button>
-  <div><div class="eyebrow">${esc(bayBy(b.bay).name)} · ${esc(bayBy(b.bay).zone)}</div><h1 class="mono" style="font-family:var(--f-mono)">${b.id}</h1></div>
-  <div class="card"><dl class="kv"><dt>Type</dt><dd>${bedType(b)}</dd><dt>Length</dt><dd>${b.len} ft</dd><dt>Crop</dt><dd>${c?esc(c.crop)+' <span class="tag '+(c.stage==='HARVEST_READY'?'sun':'')+'">'+(STAGE[c.stage]||c.stage)+'</span>':'<span class="tag mut">Empty</span>'}</dd>${c?`<dt>Cohort</dt><dd class="mono">${esc(c.id)}</dd><dt>${c.planted?'Planted':'Planned'}</dt><dd>${esc(c.dob)}${c.planted?' · day '+days:''}</dd>${c.stage==='PRE_PLANTING'?`<dt>Bed</dt><dd>${c.ver?'<span class="tag">Verified ready</span>':'<span class="tag mut">Waiting for manager check</span>'}</dd>`:''}`:''}</dl>
-  </div>
-  ${infraIrrHtml(b,c)}
-  ${S.sessions.some(s=>s.bedId===b.id&&s.status==='ASSIGNED')?`<section class="sec"><h2>Assigned to you here</h2><div class="list">${S.sessions.filter(s=>s.bedId===b.id&&s.status==='ASSIGNED').map(s=>`<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(actBy(s.actId).name)}</div><div class="s">${esc(actBy(s.actId).phase)}</div>${descHtml(actBy(s.actId))}${raHtml(s)}</div>${startTag(s.bedId)}</button>`).join('')}</div></section>`:''}
-  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}">${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
-  
-  <section class="sec"><h2>Recent work</h2>${hist.length?`<div class="list">${hist.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s">${esc(l.worker)} · ${new Date(l.end).toLocaleDateString()} · ${l.min} min${l.qty?' · '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged on this bed yet.</div>'}</section>
-  ${sc.length?`<section class="sec"><h2>Scout findings</h2><div class="list">${sc.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(scoutTitle(x))}</div><div class="s">${new Date(x.at).toLocaleDateString()}${x.note?' · '+esc(x.note):''}</div></div><span class="tag ${x.sev>=3?'bad':x.sev===0?'':'sun'}">${esc(scoutResult(x))}</span></div>`).join('')}</div></section>`:''}`;
-}
-function bedSelect(id,val,opt){return `<select id="${id}">${opt?'<option value="">No specific bed</option>':'<option value="">Choose a bed</option>'}${D.bays.map(y=>`<optgroup label="${esc(y.name)}">${D.beds.filter(b=>b.bay===y.id).map(b=>`<option value="${b.id}" ${b.id===val?'selected':''}>${b.id}</option>`).join('')}</optgroup>`).join('')}</select>`}
-const scoutActs=()=>D.acts.filter(a=>/inspection|count|measure/i.test(a.type||''));
-const isMeasure=a=>/count|measure/i.test(a&&a.type||'');
-const scoutTitle=x=>x.actName||(x.domains||[]).join(', ')||'Finding';
-const scoutResult=x=>x.value!==''&&x.value!=null?(x.value+(x.unit?' '+x.unit:'')):(x.sev===0?'No issue':x.sev?SEV[x.sev-1]:'');
-function scoutView(){
-  const d=ui.scout=ui.scout||{bed:'',act:'',sev:null,value:'',note:'',photo:null},acts=scoutActs(),a=acts.find(x=>x.id===d.act);
-  let h=`<div><div class="eyebrow">Report what you see</div><h1>Scout</h1></div>
-  <div class="field"><label for="sc-bed">Bed</label>${bedSelect('sc-bed',d.bed)}</div>
-  <div class="field"><span class="lbl">What are you checking?</span>${acts.length?`<div class="list">${acts.map(x=>`<button class="item" data-a="sact" data-id="${x.id}" aria-pressed="${x.id===d.act}" style="${x.id===d.act?'border-color:var(--accent);background:var(--accent-soft)':''}"><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.type)}${x.group?' · '+esc(x.group):''}</div></div></button>`).join('')}</div>`:`<div class="empty">${D.acts.length?'No Inspection or Count / Measure activities are set up in ACTIVITIES_REFERENCE.':'Loading activities from the workbook…'}</div>`}</div>`;
-  if(a){
-    if(isMeasure(a))h+=`<div class="field"><label for="sc-val">Reading${a.unit?' ('+esc(a.unit)+')':''}</label><input id="sc-val" type="number" inputmode="decimal" step="any" value="${esc(d.value)}"></div>`;
-    h+=`<div class="field"><span class="lbl">${isMeasure(a)?'Condition (optional)':'Result'}</span><div class="chips">${[['No issue',0]].concat(SEV.map((x,i)=>[x,i+1])).map(([x,i])=>`<button class="chip sev${i}" data-a="sev" data-id="${i}" aria-pressed="${d.sev===i}">${x}</button>`).join('')}</div></div>
-  <div class="field"><label for="sc-note">Notes</label><textarea id="sc-note" placeholder="Where on the bed, how many plants, what it looks like">${esc(d.note)}</textarea></div>
-  <div class="field"><label for="sc-photo">Photo</label><input id="sc-photo" type="file" accept="image/*" capture="environment">${d.photo?`<img class="thumb" src="${d.photo}" alt="Attached photo">`:''}</div>
-  <button class="btn pri" data-a="submitScout">Save finding</button>`;
-  }
-  return h+recent(S.scouts,x=>`${x.bedId} · ${scoutTitle(x)}`,x=>`${scoutResult(x)} · ${hhmm(x.at)}`);
-}
-function issueView(){
-  const d=ui.issue=ui.issue||{cat:'',bed:'',note:'',ask:true};
-  return `<div><div class="eyebrow">Something wrong?</div><h1>Report an issue</h1></div>
-  <div class="field"><span class="lbl">Category</span><div class="chips">${ISSUE_CATS.map(x=>`<button class="chip" data-a="cat" data-id="${esc(x)}" aria-pressed="${d.cat===x}">${esc(x)}</button>`).join('')}</div></div>
-  <div class="field"><label for="is-bed">Bed (optional)</label>${bedSelect('is-bed',d.bed,true)}</div>
-  <div class="field"><label for="is-note">What happened</label><textarea id="is-note" placeholder="Describe the problem and anything that is unsafe">${esc(d.note)}</textarea></div>
-  <button class="chip" data-a="ask" aria-pressed="${d.ask}" style="align-self:flex-start">Ask a manager to step in</button>
-  <button class="btn ${d.cat==='Safety concern'?'bad':'pri'}" data-a="submitIssue">Send report</button>
-  ${recent(S.issues,x=>`${x.cat}${x.bedId?' · '+x.bedId:''}`,x=>`${x.ask?'Manager asked':'Logged'} · ${hhmm(x.at)}`)}`;
-}
-function recent(arr,t,s){const r=arr.filter(x=>x.workerId===S.user.id).slice(-3).reverse();if(!r.length)return '';
-  return `<section class="sec"><h2>Your recent reports</h2><div class="list">${r.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(t(x))}</div><div class="s">${esc(s(x))}</div></div></div>`).join('')}</div></section>`}
-
-/* ---------- render ---------- */
-function connPill(){
-  if(!S.user)return '';
-  const q=S.user?S.queue.filter(x=>x.u===S.user.id).length:0;
-  if(!ui.online)return `<button class="pill off" data-a="conn"><i></i>Offline${q?' · '+q+' to sync':''}</button>`;
-  if(q)return `<button class="pill" data-a="conn"><i></i>${q} to sync</button>`;
-  return `<button class="pill on" data-a="conn"><i></i>Connected</button>`;
-}
-function resolveBed(raw){
-  const s=String(raw||'').trim(),reg=D.qr&&(D.qr[s]||D.qr[s.toUpperCase()]);
-  if(reg&&bedBy(reg))return{bed:reg,code:D.qr[s]?s:s.toUpperCase()};
-  const m=s.toUpperCase().match(/GH-?(\d)-?([RBG])-?(\d{1,2})/);
-  if(m){const id=`GH-${m[1]}-${m[2]}${m[3].padStart(2,'0')}`;if(bedBy(id))return{bed:id}}
-  return null;
-}
-// A bed's Start action is gated on a verified plaque scan: the matched QR_REGISTRY code must start with
-// NGQR-GH- and must have been scanned for THIS bed, recently. One verified scan unlocks one task start.
-function isVerified(bedId){
-  return !!(ui.scan&&ui.scan.bedId===bedId&&ui.scan.code&&PLAQUE_RE.test(ui.scan.code)&&(Date.now()-ui.scan.at)<SCAN_TTL_MS);
-}
-function markScanned(hit){
-  if(!hit||!hit.code||!PLAQUE_RE.test(hit.code))return;
-  ui.scan={bedId:hit.bed,code:hit.code,at:Date.now()};
-}
-function startTag(bedId){return isVerified(bedId)?'<span class="tag">Start</span>':'<span class="tag sun">Scan to start</span>'}
-let gate=null; // {expectBed, after} set while the camera is open specifically to satisfy the Start gate for one bed
-function startGateScan(bedId,after){gate={expectBed:bedId,after};openScanner();}
-let scanner=null;
-function stopScan(){if(scanner){scanner.on=false;try{scanner.stream.getTracks().forEach(t=>t.stop())}catch(e){}scanner=null}}
-function loadJsQR(){return window.jsQR?Promise.resolve():new Promise(res=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';s.onload=()=>res();s.onerror=()=>res();document.head.appendChild(s)})}
-function onScanned(hit){
-  const g=gate;   // read before closeSheet(), which clears the gate
-  stopScan();closeSheet();
-  if(hit.code)enqueue('wScan',{code:hit.code,bedId:hit.bed,at:Date.now()});
-  if(g){
-    if(!hit.bed){toast('Code not recognised. Try again.');return}
-    if(hit.bed!==g.expectBed){toast('That plaque is for '+hit.bed+', not '+g.expectBed+'.');return}
-    if(!hit.code||!PLAQUE_RE.test(hit.code)){toast('That is not a registered plaque code. Scan the bed\u2019s printed QR tag.');return}
-    markScanned(hit);
-    try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
-    toast('Verified '+hit.bed);
-    if(g.after)g.after();
-    render();
-    return;
-  }
-  markScanned(hit);
-  ui.tab='beds';ui.bed=hit.bed;render();scrollTo(0,0);try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}toast('Bed '+hit.bed);
-}
-async function openScanner(){
-  const g=gate;
-  openSheet(`<div class="hd"><h2>${g?'Scan plaque on '+esc(g.expectBed):'Scan bed QR code'}</h2><button class="btn ghost sm" data-a="close">Close</button></div>
-   ${g?`<form id="mf" class="sec"><div class="field"><label for="mbed">Camera not working? Type the bed ID from the plaque</label><input id="mbed" type="text" autocapitalize="characters" autocorrect="off" value="${esc(g.expectBed)}"></div><button class="btn pri" type="submit">Verify bed</button></form>`:''}
-   <div class="scanbox"><video id="vid" playsinline muted></video><div class="reticle"></div></div>
-   <div id="scanmsg" class="muted">Starting camera…</div>
-   <button class="btn" data-a="close">${g?'Cancel':'Enter or search the bed instead'}</button>`);
-  const msg=$('#scanmsg'),vid=$('#vid');
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='The camera is not available in this browser or page.'+(g?' Scanning the plaque is needed to start this task. Ask a manager if you cannot scan.':' Enter the code or search for the bed.');return}
-  try{
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
-    if($('#sheet').hidden){stream.getTracks().forEach(t=>t.stop());return}
-    scanner={stream,on:true};vid.srcObject=stream;await vid.play();
-    const det=('BarcodeDetector' in window)?new BarcodeDetector({formats:['qr_code']}):null;
-    if(!det){await loadJsQR();if(!window.jsQR){msg.textContent='The scanner could not load. Check your connection'+(g?'.':', or enter the code instead.');return}}
-    const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let last='',lastAt=0;
-    const tick=async()=>{
-      if(!scanner||!scanner.on)return;
-      let raw='';
-      try{
-        if(vid.readyState>=2&&vid.videoWidth){
-          if(det){const r=await det.detect(vid);raw=r[0]?r[0].rawValue:''}
-          else{const k=Math.min(1,640/vid.videoWidth);cv.width=Math.round(vid.videoWidth*k);cv.height=Math.round(vid.videoHeight*k);cx.drawImage(vid,0,0,cv.width,cv.height);
-            const im=cx.getImageData(0,0,cv.width,cv.height),r=jsQR(im.data,im.width,im.height,{inversionAttempts:'dontInvert'});raw=r?r.data:''}
-        }
-      }catch(e){}
-      if(raw){const hit=resolveBed(raw);if(hit){onScanned(hit);return}
-        if(raw!==last||Date.now()-lastAt>2500){last=raw;lastAt=Date.now();msg.textContent='Code not recognised: '+raw.slice(0,40)}}
-      setTimeout(tick,140);
-    };
-    msg.textContent='Point the camera at the QR tag on the bed.';tick();
-  }catch(e){
-    msg.textContent=e&&e.name==='NotAllowedError'?'Camera permission was denied. Allow the camera for this site'+(g?'.':', or enter the code instead.'):(g?'The camera could not start. Scanning the plaque is needed to start this task.':'The camera could not start. Enter the code or search for the bed.');
-  }
-}
-function paintTop(){const logged=!!S.user;const logo='<div class="logo" aria-hidden="true">GH</div>';
- $('#top').innerHTML=logged?`${logo}<div class="brand">GH Worker<small>${esc(S.user.name)}</small></div>${connPill()}<button class="burger" data-a="menu" aria-label="Menu">&#9776;</button>`:`${logo}<div class="brand">GH Worker App</div>${connPill()}`;}
-function render(){
-  const logged=!!S.user;
-  paintTop();
-  $('#dock').hidden=!logged;
-  if(!logged){$('#app').innerHTML=loginView();return}
-  const v=ui.tab==='today'?todayView():ui.tab==='log'?logView():ui.tab==='beds'?(ui.bed?bedView():bedsView()):ui.tab==='scout'?scoutView():issueView();
-  $('#app').innerHTML=v;
-  const runs=liveAll(),cur=runs[0];
-  $('#sbar').innerHTML=cur&&ui.tab!=='today'?`<button class="sbar" data-a="tab" data-id="today"><div style="flex:1;min-width:0"><div class="eyebrow">${cur.status==='PAUSED'?'Paused':'Running'} · ${esc(cur.bedId)}${runs.length>1?' · '+runs.length+' running':''}</div><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(actBy(cur.actId).name)}</div></div><div class="timer" data-timer="${cur.id}">${fmt(elapsed(cur))}</div></button>`:'';
-  $('#tabs').hidden=!logged;
-  $('#tabs').innerHTML=[['today','&#127793; Sessions'],['log','&#128196; Log ('+myLog().length+')'],['beds','&#9638; Beds'],['scout','&#128269; Scout'],['issue','&#9888;&#65039; Report']].map(([k,l])=>`<button data-a="tab" data-id="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
-}
-setInterval(()=>{const now=Date.now();document.querySelectorAll('[data-timer]').forEach(el=>{const s=S.sessions.find(x=>x.id===el.dataset.timer);if(s)el.textContent=fmt(elapsed(s,now))})},1000);
-addEventListener('online',()=>{ui.online=true;paintTop();pull()});addEventListener('offline',()=>{ui.online=false;paintTop()});
-
-/* ---------- task flow ---------- */
-function activitySheet(bedId){
-  sh={bedId,q:''};
-  drawActs();
-}
-function drawActs(){
-  const q=(sh.q||'').toLowerCase(), list=D.acts.filter(a=>!q||a.name.toLowerCase().includes(q)||a.phase.toLowerCase().includes(q));
-  const keep=document.getElementById('aq');const had=keep&&document.activeElement===keep;
-  openSheet(`<div class="hd"><div><div class="eyebrow">Start a task on</div><h2 class="mono" style="font-family:var(--f-mono)">${sh.bedId}</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
-   <input id="aq" type="text" placeholder="Search activities" value="${esc(sh.q||'')}">
-   ${phases().map(p=>{const xs=list.filter(a=>a.phase===p);return xs.length?`<div class="sec"><div class="eyebrow">${p}</div><div class="list">${xs.map(a=>`<button class="item" data-a="pickAct" data-id="${a.id}"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s">${esc(a.group)}</div></div></button>`).join('')}</div></div>`:''}).join('')||'<div class="empty">No matching activity.</div>'}`);
-  if(had){const e=document.getElementById('aq');e.focus();e.setSelectionRange(e.value.length,e.value.length)}
-}
-function begin(s){if(!isVerified(s.bedId)){toast('Scan the plaque on '+s.bedId+' to start');return}activate(s)}
-function startNewTask(bedId,actId){
-  if(!isVerified(bedId)){toast('Scan the plaque on '+bedId+' to start');return}
-  const s={id:newSid(),workerId:S.user.id,managerId:'',bedId,actId,status:'ASSIGNED',pauses:[]};S.sessions.push(s);begin(s);
-}
-function activate(s){
-  s.status='ACTIVE';s.startAt=Date.now();s.pauses=[];s.workerId=S.user.id;
-  if(!S.sessions.includes(s))S.sessions.push(s);
-  const scan=ui.scan;
-  enqueue('wStart',{sessionId:s.id,bedId:s.bedId,actName:actBy(s.actId).name,startAt:s.startAt,requireScan:true,scannedBedId:scan?scan.bedId:'',scannedCode:scan?scan.code:''});
-  ui.scan=null;   // a verified scan unlocks one task start
-  closeSheet();ui.tab='today';ui.bed=null;render();toast('Task started');
-}
-function completeSheet(sid){
-  const s=S.sessions.find(x=>x.id===sid),a=actBy(s.actId);
-  const tote=a.phase==='Harvest';
-  sh={sid:s.id,tote,totes:[],qty:'',flag:false,note:''};
-  drawComplete();
-}
-function drawComplete(){
-  const s=S.sessions.find(x=>x.id===sh.sid),a=actBy(s.actId);
-  const total=sh.totes.reduce((t,x)=>t+x.lb,0), keepId=document.activeElement&&document.activeElement.id;
-  let body='';
-  if(sh.tote){
-    body=`<div class="sec"><div class="lbl">Tote weigh-in</div>
-     <div style="display:flex;gap:8px"><input id="tw" type="number" inputmode="decimal" step="0.1" min="0" placeholder="Weight (lb)"><button class="btn pri" data-a="toteAdd" style="min-width:90px">Add tote</button></div>
-     ${sh.totes.length?`<div class="list">${sh.totes.map((t,i)=>`<div class="item"><div class="grow"><div class="t mono">Tote ${i+1} · ${t.lb.toFixed(1)} lb</div></div><button class="btn sm" data-a="toteDel" data-id="${i}">Remove</button></div>`).join('')}</div>
-     <div class="card" style="flex-direction:row;justify-content:space-between;align-items:baseline"><span class="muted">${sh.totes.length} tote${sh.totes.length>1?'s':''}</span><b class="mono" style="font-size:22px">${total.toFixed(1)} lb</b></div>`:'<div class="empty">Weigh each tote and add it. Totals roll up here.</div>'}</div>`;
-  }else if(a.count){
-    body=`<div class="field"><label for="cq2">How many ${esc(a.unit||'units')}?</label><input id="cq2" type="number" inputmode="decimal" min="0" value="${esc(sh.qty)}"></div>`;
-  }
-  openSheet(`<div class="hd"><div><div class="eyebrow">Complete · ${esc(s.bedId)}</div><h2>${esc(a.name)}</h2></div><button class="btn ghost sm" data-a="close">Back</button></div>
-   <div class="muted">Time worked <b class="mono">${fmt(elapsed(s))}</b></div>${body}
-   <button class="chip" data-a="flag" aria-pressed="${sh.flag}" style="align-self:flex-start">Needs follow-up</button>
-   <div class="field"><label for="cn">Notes (optional)</label><textarea id="cn">${esc(sh.note)}</textarea></div>
-   <button class="btn pri" data-a="finish">Finish task</button>`);
-  if(keepId){const e=document.getElementById(keepId);if(e&&keepId!=='cn'){e.focus()}}
-}
-function finish(){
-  const s=S.sessions.find(x=>x.id===sh.sid),a=actBy(s.actId);
-  let qty='',unit=a.unit||'',n=null;
-  if(sh.tote){if(!sh.totes.length){toast('Add at least one tote');return}
-    n=sh.totes.reduce((t,x)=>t+x.lb,0);qty=sh.totes.length+' totes · '+n.toFixed(1)+' lb';s.totes=sh.totes}
-  else if(a.count){const v=parseFloat(sh.qty);if(!(v>=0)||sh.qty===''){toast('Enter a quantity');return}n=v;qty=v+' '+unit}
-  s.status='DONE';s.endAt=Date.now();s.qty=n;s.unit=sh.tote?'lb':unit;s.qtyText=qty;s.flag=sh.flag;s.note=sh.note;
-  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,end:s.endAt,min:Math.round(elapsed(s)/60000),qty,flag:sh.flag});
-  enqueue('wComplete',{sessionId:s.id,startAt:s.startAt,endAt:s.endAt,qty:sh.tote?s.totes.length:n,unit:sh.tote?(a.unit||'tote'):unit,flag:!!sh.flag,note:sh.note||'',totes:s.totes||[]});
-  closeSheet();render();toast('Task completed');
+function loginHtml() {
+  const opts = S.users.map(u => '<option value="' + esc(u.id) + '">' + esc(u.name) + '</option>').join('');
+  return '<div class="login"><h1>GH Manager</h1><p>Greenhouse field console for managers and founders.</p>' +
+    '<form id="loginForm" autocomplete="off"><label for="lid">Worker ID</label>' +
+    '<input id="lid" list="lusers" autocapitalize="none" autocorrect="off" spellcheck="false" required><datalist id="lusers">' + opts + '</datalist>' +
+    '<label for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="off" required>' +
+    '<p class="err" id="lerr" role="alert"' + (S.loginErr ? '' : ' hidden') + '>' + esc(S.loginErr) + '</p>' +
+    '<button class="btn primary" type="submit" id="lgo">Sign in</button></form>' +
+    (DEMO ? '<div class="note demo">Demo mode: sample data only, nothing is saved to your sheet. Sign in with usr-manager1 and PIN 1234. Paste your web app URL into WEB_APP_URL to go live.</div>' : '') + '</div>';
 }
 
-function doPause(reason){
-  const s=S.sessions.find(x=>x.id===sh.pauseSid),at=Date.now();s.status='PAUSED';s.pauses.push({at,reason});
-  enqueue('wPause',{sessionId:s.id,reason,at});closeSheet();render();toast('Paused: '+reason);
+function headerHtml() {
+  const live = S.online && !S.netErr;
+  const stamp = S.loadedAt ? 'Updated ' + fmtTime(S.loadedAt) : 'Loading';
+  const state = DEMO ? '<span class="dot demo"></span>Demo data, ' + stamp.toLowerCase() : live ? '<span class="dot"></span>Live, ' + stamp.toLowerCase() : '<span class="dot off"></span>Not connected';
+  return '<header class="top"><div class="line1"><h1>GH Manager</h1><button class="ibtn" data-act="water" aria-label="Log water and fertigation">&#128167; Log water</button><button class="ibtn" id="btnRefresh" data-act="refresh" aria-label="Refresh now">' + ICON.refresh + '</button>' +
+    '<button class="ibtn" data-act="logout">Sign out</button></div>' +
+    '<div class="state" role="status">' + state + '<span>' + esc(S.user.name) + ', ' + esc(S.user.role) + '</span></div></header>';
 }
-function drawPauseOther(){
-  openSheet(`<div class="hd"><div><div class="eyebrow">Pause</div><h2>Other reason</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
-   <div class="field"><label for="po-note">What is the reason for pausing?</label><textarea id="po-note" placeholder="Required, e.g. waiting for a part"></textarea></div>
-   <button class="btn pri" data-a="doPauseOther">Pause task</button>`);
-}
-function openFertSheet(sid){
-  const s=S.sessions.find(x=>x.id===sid);if(!s)return;
-  const a=actBy(s.actId);sh={fertSid:sid};
-  openSheet(`<div class="hd"><div><div class="eyebrow">Log fertigation · ${esc(s.bedId)}</div><h2>${esc(a.name)}</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
-   <div class="muted" style="font-size:13px">Saved as a manual note. It does not record water volume.</div>
-   <div class="field"><label for="fe-product">What was applied</label><input id="fe-product" type="text" placeholder="Product and dilution, e.g. fish emulsion"></div>
-   <div class="field"><label for="fe-method">Method (optional)</label><input id="fe-method" type="text" placeholder="e.g. drench, injector, foliar"></div>
-   <div class="field"><label for="fe-note">Notes (optional)</label><textarea id="fe-note" placeholder="Anything the manager should know"></textarea></div>
-   <button class="btn pri" data-a="submitFert">Save note</button>`);
-}
-function submitFert(){
-  const s=S.sessions.find(x=>x.id===(sh&&sh.fertSid));if(!s){toast('Task not found');return}
-  const product=($('#fe-product')?.value||'').trim(),method=($('#fe-method')?.value||'').trim(),note=($('#fe-note')?.value||'').trim();
-  if(!product&&!note){toast('Enter what was applied, or a note');return}
-  const o={id:'FERT-'+Date.now(),workerId:S.user.id,sessionId:s.id,bedId:s.bedId,actName:actBy(s.actId).name,product,method,note,at:Date.now()};
-  S.fertLogs.push(o);
-  enqueue('wFertLog',{id:o.id,sessionId:o.sessionId,bedId:o.bedId,actName:o.actName,product,method,note,at:o.at});
-  closeSheet();render();toast('Fertigation note saved');
+function bannerHtml() {
+  if (!S.online) return '<div class="banner bad" role="alert">No connection. You are seeing data from ' + (S.loadedAt ? fmtTime(S.loadedAt) : 'earlier') + '. Changes cannot be saved until you are back online.</div>';
+  if (S.netErr) return '<div class="banner bad" role="alert">' + esc(S.netErr) + ' Showing the last data loaded' + (S.loadedAt ? ' at ' + fmtTime(S.loadedAt) : '') + '.</div>';
+  return '';
 }
 
-function drawStop(sid){
-  const s=S.sessions.find(x=>x.id===sid);if(!s)return;
-  const a=actBy(s.actId);sh={stopSid:sid};
-  openSheet(`<div class="hd"><div><div class="eyebrow">Stop · ${esc(s.bedId)}</div><h2>${esc(a.name)}</h2></div><button class="btn ghost sm" data-a="close">Cancel</button></div>
-   <div class="muted" style="font-size:13px">Ends the task and its timer. Nothing is recorded as finished.</div>
-   <div class="field"><label for="st-note">Reason (optional)</label><textarea id="st-note" placeholder="e.g. bed not ready, handed to manager"></textarea></div>
-   <button class="btn bad" data-a="finishStop">Stop task</button>`);
-}
-function finishStop(){
-  const s=S.sessions.find(x=>x.id===(sh&&sh.stopSid));if(!s){toast('Task not found');return}
-  const a=actBy(s.actId),note=($('#st-note')?.value||'').trim();
-  s.status='DONE';s.endAt=Date.now();s.stopped=true;s.note=note;
-  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,end:s.endAt,min:Math.round(elapsed(s)/60000),qty:'Stopped',flag:true});
-  enqueue('wStop',{sessionId:s.id,startAt:s.startAt,endAt:s.endAt,note});
-  closeSheet();render();toast('Task stopped');
+const TABS = [['today', 'Today'], ['verify', 'Verify'], ['log', 'Activity'], ['more', 'More']];
+function navHtml() {
+  const q = buildQueue();
+  const badges = {
+    board: [D.tasks.filter(t => t.kind === 'paused').length, 'badge'],
+    today: [q.filter(i => i.pri === 'must').length, 'badge'],
+    verify: [verifyCount(), 'badge'],
+    ready: [D.cohorts.filter(c => c.stage === 'HARVEST_READY' || (c.stage === 'GROWING' && c.hs && dayDiff(c.hs, today()) <= 0)).length, 'badge soft'],
+    done: [turnoverBeds().length, 'badge soft']
+  };
+  return '<nav class="tabs" aria-label="Main">' + TABS.map(([k, l]) => {
+    const b = badges[k];
+    return '<button data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '>' + ICON[k] + l + (b && b[0] ? '<span class="' + b[1] + '">' + b[0] + '</span>' : '') + '</button>';
+  }).join('') + '</nav>';
 }
 
-/* ---------- events ---------- */
-document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-a]');if(!t)return;
-  const a=t.dataset.a,id=t.dataset.id;
-  switch(a){
-   case'fillw':ui.wid=id;$('#wid').value=id;$('#pin').focus();break;
-   case'refresh':toast('Refreshing...');pull(true);break;
-   case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div>`);break;
-   case'tab':ui.tab=id;ui.bed=null;render();scrollTo(0,0);break;
-   case'bay':ui.bay=id;render();break;
-   case'openBed':ui.bed=id;render();scrollTo(0,0);break;
-   case'newTask':ui.tab='beds';ui.bed=null;render();openScanner();break;
-   case'scan':openScanner();break;
-   case'startHere':if(isVerified(id))activitySheet(id);else startGateScan(id,()=>activitySheet(id));break;
-   case'scoutHere':ui.scout={bed:id,act:'',sev:null,value:'',note:'',photo:null};ui.tab='scout';render();break;
-   case'pickAct':{const A=actBy(id),C=S.cohorts[sh.bedId];
-     if(A.phase==='Planting'&&(!C||C.stage!=='PRE_PLANTING'||C.ver===false)){toast('Planting needs a cohort on this bed with the bed verified ready by a manager');break}
-     if(A.phase==='Harvest'&&!(C&&C.stage==='HARVEST_READY')){toast('Harvest needs the crop verified mature by a manager');break}
-     const bedId=sh.bedId;if(!isVerified(bedId)){startGateScan(bedId,()=>startNewTask(bedId,id));break}startNewTask(bedId,id);break}
-   case'startAssigned':{const s=S.sessions.find(x=>x.id===id);if(!s)break;if(!isVerified(s.bedId)){startGateScan(s.bedId,()=>begin(s));break}begin(s);break}
-   case'pause':sh={pauseSid:id};openSheet(`<div class="hd"><h2>Why are you pausing?</h2><button class="btn ghost sm" data-a="close">Cancel</button></div><div class="list">${PAUSE.map(r=>`<button class="item" data-a="${r==='Other'?'pauseOther':'doPause'}" data-id="${r}"><div class="t">${r}</div></button>`).join('')}</div>`);break;
-   case'doPause':doPause(id);break;
-   case'pauseOther':drawPauseOther();break;
-   case'doPauseOther':{const note=($('#po-note')?.value||'').replace(/[;|\n]+/g,',').replace(/\s+/g,' ').trim();if(!note){toast('Write a short note for Other');break}doPause('Other: '+note);break}
-   case'fertLog':openFertSheet(id);break;
-   case'submitFert':submitFert();break;
-   case'resume':{const s=S.sessions.find(x=>x.id===id),p=s.pauses[s.pauses.length-1];p.resumedAt=Date.now();s.status='ACTIVE';enqueue('wResume',{sessionId:s.id,at:p.resumedAt});render();break}
-   case'stop':drawStop(id);break;
-   case'finishStop':finishStop();break;
-   case'complete':completeSheet(id);break;
-   case'toteAdd':{const v=parseFloat($('#tw').value);if(!(v>0)){toast('Enter the tote weight');break}sh.note=$('#cn').value;sh.totes.push({lb:v,at:Date.now()});drawComplete();$('#tw').focus();break}
-   case'toteDel':sh.note=$('#cn').value;sh.totes.splice(+id,1);drawComplete();break;
-   case'flag':sh.note=$('#cn').value;sh.flag=!sh.flag;if(!sh.tote)sh.qty=$('#cq2')?.value??sh.qty;drawComplete();break;
-   case'finish':sh.note=$('#cn').value;if(!sh.tote&&$('#cq2'))sh.qty=$('#cq2').value;finish();break;
-   case'close':closeSheet();break;
-   case'sact':{ui.scout.act=id;ui.scout.sev=null;ui.scout.value='';render();break}
-   case'sev':ui.scout.sev=+id;render();break;
-   case'cat':ui.issue.cat=id;render();break;
-   case'ask':ui.issue.ask=!ui.issue.ask;render();break;
-   case'submitScout':{const d=ui.scout,A=scoutActs().find(x=>x.id===d.act);
-     if(!d.bed||!A){toast('Choose a bed and what you are checking');break}
-     if(isMeasure(A)&&(d.value===''||isNaN(Number(d.value)))){toast('Enter the reading');break}
-     if(!isMeasure(A)&&d.sev===null){toast('Choose a result');break}
-     const o={id:'SCT-'+Date.now(),workerId:S.user.id,bedId:d.bed,cohortId:S.cohorts[d.bed]?.id||null,actName:A.name,actType:A.type,sev:d.sev,value:isMeasure(A)?Number(d.value):'',unit:isMeasure(A)?(A.unit||''):'',note:d.note,photo:d.photo,at:Date.now()};
-     S.scouts.push(o);enqueue('wScout',{id:o.id,bedId:o.bedId,actName:o.actName,actType:o.actType,sev:o.sev,value:o.value,unit:o.unit,note:o.note,photo:o.photo,at:o.at});
-     ui.scout=null;render();toast('Finding saved');break}
-   case'submitIssue':{const d=ui.issue;if(!d.cat||!d.note.trim()){toast('Choose a category and describe the problem');break}
-     S.issues.push({id:'ISS-'+Date.now(),workerId:S.user.id,bedId:d.bed||null,cat:d.cat,note:d.note,ask:d.ask,at:Date.now()});
-     {const o=S.issues[S.issues.length-1];enqueue('wIssue',{id:o.id,bedId:o.bedId,cat:o.cat,note:o.note,ask:o.ask,at:o.at})}
-     ui.issue=null;render();toast(d.ask?'Sent. A manager has been asked to step in':'Report saved');break}
-   case'conn':{closeSheet();const q=S.queue.filter(x=>x.u===S.user?.id).length;toast(!ui.online?'Offline. '+(q?q+' change(s) will sync when you are back online':'Changes will sync when you are back online'):q?'Syncing '+q+' change(s)':'Connected to the ranch workbook');pull(true);break}
-   case'logout':{closeSheet();if(liveAll().length){toast('Complete or finish your tasks before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
+const section = (title, count, body, empty) => '<h2 class="sec">' + esc(title) + (count !== '' ? '<small>' + count + '</small>' : '') + '</h2>' + (body || '<div class="empty">' + esc(empty || 'Nothing here.') + '</div>');
+
+/* ---------- water and fertigation (manager, founder, owner) ----------
+   Backend: Code_GH.gs actions logWater (one run), waterSummary (byBay, byCohort, seasonLabel) and gh4Watch (scouts, issues, notes). */
+const W_BAYS = ['GH-1', 'GH-2', 'GH-3', 'GH-4'];
+const W_RUNS = ['IRRIGATION', 'FERTIGATION', 'FLUSH', 'CALIBRATION'];
+const W_SRC = ['METERED', 'DOSING_TOTALIZER', 'ESTIMATED'];
+const W_FERT = /irrig|fert/i;
+const wWords = s => String(s).replace(/_/g, ' ').toLowerCase().replace(/^./, m => m.toUpperCase());
+const wMoney = n => n == null || n === '' || !isFinite(n) ? 'n/a' : '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const wGal = n => n == null || n === '' || !isFinite(n) ? 'n/a' : Number(n).toLocaleString('en-US', {maximumFractionDigits: 1}) + ' gal';
+const wNum = v => { const t = String(v == null ? '' : v).trim(); return t === '' ? null : Number(t); };
+
+async function loadWater(force) {
+  const w = S.water;
+  if (!S.token || w.busy) return;
+  if (!force && w.at && Date.now() - w.at < 60000) return;
+  w.busy = true; w.err = '';
+  try {
+    const r = await api('waterSummary');
+    w.data = g(r, 'waterSummary') || {};
+    w.gh4 = g(r, 'gh4Watch') || g(w.data, 'gh4Watch') || null;
+    w.at = Date.now();
+  } catch (e) { w.err = e.message || 'Could not load water totals'; }
+  w.busy = false;
+  render();
+}
+const wBayInfo = bay => {
+  const d = S.water.data || {}, b = (d.byBay || {})[bay] || {};
+  const alt = (Array.isArray(d.bays) ? d.bays : []).find(x => g(x, 'bay', 'bayId', 'Bay_ID') === bay) || {};
+  return {infra: g(b, 'infraType') || g(alt, 'infraType') || '', prof: g(b, 'infraProfile') || g(alt, 'infraProfile') || ''};
+};
+function waterBayCards() {
+  const by = (S.water.data && S.water.data.byBay) || {};
+  return W_BAYS.map(bay => {
+    const b = by[bay] || {}, runs = Number(g(b, 'runs')) || 0;
+    const detail = runs ? runs + (runs === 1 ? ' run' : ' runs') + ' · ' + wGal(g(b, 'volumeGal')) + ' · ' + wMoney(g(b, 'totalInputCost')) : 'No runs this season';
+    return '<div class="wline"><b>' + esc(bay) + '</b><span class="sub">' + detail + '</span></div>';
+  }).join('');
+}
+function gh4Html() {
+  const g4 = S.water.gh4;
+  const tagOf = x => [g(x, 'domains', 'Domains'), g(x, 'actName', 'Activity_Name', 'act'), g(x, 'cat', 'category', 'Category'), g(x, 'type', 'actType')]
+    .map(v => Array.isArray(v) ? v.join(' ') : String(v == null ? '' : v)).join(' ');
+  const scouts = (g4 && g(g4, 'scouts') || []).filter(x => W_FERT.test(tagOf(x)));
+  const issues = (g4 && g(g4, 'issues') || []).filter(x => W_FERT.test(tagOf(x)));
+  const scoutRows = scouts.map(x => {
+    const s = Number(g(x, 'sev', 'Severity')), note = g(x, 'note', 'Notes'), at = g(x, 'at', 'Logged_At');
+    return '<article class="row wait"><div class="rowtop"><span class="bed">' + esc(g(x, 'bed', 'bedId', 'Bed_ID') || '') + '</span>' + (at ? '<span class="sub">' + esc(fmtStamp(at)) + '</span>' : '') + '</div>' +
+      '<div class="act">' + esc(g(x, 'actName', 'Activity_Name', 'act') || 'Scouting finding') + (s ? ' · ' + esc(sevLabel(s)) : '') + '</div>' +
+      (note ? '<div class="verbatim">' + esc(note) + '</div>' : '') + '</article>';
+  });
+  const issueRows = issues.map(x => {
+    const note = g(x, 'note', 'Notes'), at = g(x, 'at', 'Logged_At');
+    return '<article class="row wait"><div class="rowtop"><span class="bed">' + esc(g(x, 'bed', 'bedId', 'Bed_ID') || 'No bed') + '</span>' + (at ? '<span class="sub">' + esc(fmtStamp(at)) + '</span>' : '') + '</div>' +
+      '<div class="act">Issue: ' + esc(g(x, 'cat', 'category', 'Category') || 'Irrigation or fertigation') + '</div>' +
+      (note ? '<div class="verbatim">' + esc(note) + '</div>' : '') + '</article>';
+  });
+  const nF = scouts.length + issues.length, headF = '<h3 class="subh">Irrigation and fertigation findings' + (nF ? ' · ' + nF : '') + '</h3>';
+  if (!g4) return headF + '<p class="sub">The findings summary has not loaded yet.</p>';
+  return headF + (nF ? scoutRows.concat(issueRows).join('') : '<p class="sub">No irrigation or fertigation findings or issues on record.</p>');
+}
+function waterHtml() {
+  const w = S.water, d = w.data;
+  const bays = d && d.byBay ? W_BAYS.map(x => d.byBay[x] || {}) : [];
+  const runs = bays.reduce((n, x) => n + (Number(g(x, 'runs')) || 0), 0);
+  const line = !d ? (w.err ? 'could not load' : 'loading') : runs + (runs === 1 ? ' run' : ' runs') + ' · ' + wGal(g(d, 'galSeason')) + ' · ' + wMoney(g(d, 'costSeason'));
+  let body;
+  if (w.err && !d) body = '<div class="banner bad" role="alert">' + esc(w.err) + ' <button class="btn sm" data-act="wsumretry">Retry</button></div>';
+  else if (!d) body = '<div class="empty">Loading water totals.</div>';
+  else body = waterBayCards() + '<p class="hint" style="margin:8px 0 0">Cost per gallon = (nutrient + pH adjuster) / volume. Utility water charges are not included.</p>' + gh4Html();
+  if (w.err && d) body = '<div class="banner bad" role="alert">' + esc(w.err) + ' Showing the last totals.</div>' + body;
+  return '<details class="water"' + (S.waterOpen ? ' open' : '') + '><summary><b>Water and fertigation</b><span class="sub">' + esc((d && d.seasonLabel ? d.seasonLabel + ' · ' : '') + line) + '</span></summary>' + body + '</details>';
+}
+
+/* ----- log a water run ----- */
+const wBeds = bay => D.beds.filter(b => b.bay === bay).sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, {numeric: true}));
+const wCohs = bed => cohortsOn(bed).filter(c => c.stage !== 'TERMINATED' && c.stage !== 'HARVEST_COMPLETE');
+const wActive = bed => { const c = cohortsOn(bed).find(x => x.stage === 'GROWING' || x.stage === 'HARVEST_READY'); return c ? c.id : ''; };
+const wBedOptions = (bay, sel) => '<option value="">Select a bed...</option>' + (bay ? wBeds(bay).map(b => '<option value="' + esc(b.id) + '"' + (b.id === sel ? ' selected' : '') + '>' + esc(b.id) + '</option>').join('') : '');
+const wCohOptions = (bed, sel) => !bed ? '<option value="">Pick a bed first</option>' :
+  '<option value="">None</option>' + wCohs(bed).map(c => '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.id + ' - ' + c.crop + ' (' + (STAGE_TEXT[c.stage] || c.stage) + ')') + '</option>').join('');
+function openWaterSheet() {
+  if (!D.beds.length) { toast('Beds are still loading. Try again in a moment.', true); return; }
+  const body =
+    '<label for="wDate">Date of run</label><input id="wDate" type="date" value="' + today() + '">' +
+    '<label for="wBay">Bay</label><select id="wBay">' + W_BAYS.map(b => '<option value="' + b + '">' + esc(b + ' - ' + bayName(b)) + '</option>').join('') + '</select>' +
+    '<label for="wBed">Bed</label><select id="wBed">' + wBedOptions('GH-1', '') + '</select>' +
+    '<label for="wCoh">Cohort (optional)</label><select id="wCoh">' + wCohOptions('', '') + '</select>' +
+    '<label for="wRun">Run type</label><select id="wRun">' + W_RUNS.map(x => '<option value="' + x + '">' + esc(wWords(x)) + '</option>').join('') + '</select>' +
+    '<label for="wVol">Volume (gal)</label><input id="wVol" type="number" inputmode="decimal" min="0" step="any">' +
+    '<label for="wSrc">Volume source</label><select id="wSrc">' + W_SRC.map(x => '<option value="' + x + '">' + esc(wWords(x)) + '</option>').join('') + '</select>' +
+    '<label for="wProd">Fertigation product (optional)</label><input id="wProd" type="text" maxlength="120" autocomplete="off">' +
+    '<label for="wNut">Nutrient cost ($)</label><input id="wNut" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+    '<label for="wPh">pH adjuster cost ($)</label><input id="wPh" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+    '<label for="wEc">EC target (optional)</label><input id="wEc" type="number" inputmode="decimal" min="0" step="any">' +
+    '<label for="wPht">pH target (optional)</label><input id="wPht" type="number" inputmode="decimal" min="0" max="14" step="any">' +
+    '<label for="wNotes">Notes (optional)</label><textarea id="wNotes" maxlength="500"></textarea>' +
+    '<p class="hint" id="wTotal"></p>';
+  openSheet('Log water run', body, cancelBtn + '<button class="btn primary" data-do="logWater">Log run</button>', {logWater: submitWater}, wireWaterSheet);
+}
+function wireWaterSheet() {
+  const bay = $('#wBay'), bed = $('#wBed');
+  bay.addEventListener('change', () => { bed.innerHTML = wBedOptions(bay.value, ''); $('#wCoh').innerHTML = wCohOptions('', ''); });
+  bed.addEventListener('change', () => { $('#wCoh').innerHTML = wCohOptions(bed.value, wActive(bed.value)); });
+  bed.innerHTML = wBedOptions(bay.value, ''); bed.value = '';
+  $('#wCoh').innerHTML = wCohOptions('', '');
+  ['wNut', 'wPh'].forEach(id => $('#' + id).addEventListener('input', wTotal));
+  wTotal();
+}
+function wTotal() {
+  const n = wNum($('#wNut').value), p = wNum($('#wPh').value);
+  $('#wTotal').textContent = 'Total input cost for this run: ' + wMoney((n > 0 ? n : 0) + (p > 0 ? p : 0));
+}
+function wReadForm() {
+  return {date: val('wDate'), bay: val('wBay'), bed: val('wBed'), coh: val('wCoh'), run: val('wRun'), vol: val('wVol'), src: val('wSrc'),
+    prod: val('wProd'), nut: val('wNut'), ph: val('wPh'), ec: val('wEc'), pht: val('wPht'), notes: val('wNotes')};
+}
+function wValidate(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.date);
+  if (!m) return 'Pick the date of the run.';
+  const dt = new Date(+m[1], +m[2] - 1, +m[3]);
+  if (dt.getMonth() !== +m[2] - 1) return 'That date is not a real date.';
+  if (!W_BAYS.includes(f.bay)) return 'Pick a bay.';
+  if (!f.bed) return 'Pick a bed.';
+  const bd = D.bedMap[f.bed] || D.beds.find(b => b.id === f.bed);
+  if (!bd || bd.bay !== f.bay) return 'The bed must belong to the selected bay.';
+  if (f.coh && !cohortsOn(f.bed).some(c => c.id === f.coh)) return 'That cohort is not on the selected bed.';
+  if (!W_RUNS.includes(f.run)) return 'Pick a run type.';
+  const v = wNum(f.vol);
+  if (v == null || !isFinite(v) || !(v > 0)) return 'Volume (gal) must be greater than 0.';
+  if (!W_SRC.includes(f.src)) return 'Pick a volume source.';
+  for (const [x, label] of [[f.nut, 'Nutrient cost'], [f.ph, 'pH adjuster cost'], [f.ec, 'EC target']]) {
+    const n = wNum(x); if (n != null && (!isFinite(n) || n < 0)) return label + ' must be a number, 0 or more.';
   }
-});
-document.addEventListener('submit',async e=>{
+  const ph = wNum(f.pht); if (ph != null && (!isFinite(ph) || ph < 0 || ph > 14)) return 'pH target must be between 0 and 14.';
+  if (f.prod.length > 120) return 'Fertigation product is too long (120 characters max).';
+  if (f.notes.length > 500) return 'Notes are too long (500 characters max).';
+  return '';
+}
+function wPayload(f) {
+  const p = {logDate: f.date, bayId: f.bay, bedId: f.bed, runType: f.run, volumeGal: Number(f.vol), volumeSource: f.src,
+    nutrientCost: wNum(f.nut) || 0, pHAdjusterCost: wNum(f.ph) || 0};
+  // The ranch board sends the phAdjusterCost / phTarget spellings too, so both names reach the server.
+  p.phAdjusterCost = p.pHAdjusterCost;
+  if (f.coh) p.cohortId = f.coh;
+  if (f.prod) p.fertigationProduct = f.prod;
+  if (f.notes) p.notes = f.notes;
+  const ec = wNum(f.ec); if (ec != null) p.ecTarget = ec;
+  const pht = wNum(f.pht); if (pht != null) { p.pHTarget = pht; p.phTarget = pht; }
+  return p;
+}
+async function submitWater() {
+  const f = wReadForm(), e = wValidate(f);
+  if (e) throw new Error(e);
+  const r = await api('logWater', wPayload(f));
+  S.water.at = 0;
+  await loadWater(true);
+  return {toast: 'Logged ' + (r.id || 'water run') + (r.totalInputCost != null ? ', input cost ' + wMoney(r.totalInputCost) : '')};
+}
+
+/* Board */
+function taskRow(t) {
+  const who = wname(t.w), m = minsNow(t), label = {active: 'Working', paused: 'Paused', wait: 'Not started'}[t.kind];
+  const loc = S.reassigned[t.sid], sw = (D.swaps || []).find(x => x.sid === t.sid) || S.reassignLog.find(x => x.sid === t.sid), from = (sw && sw.from) || t.rf || (loc && loc.from);
+  const clock = t.kind === 'wait' ? 'Assigned ' + fmtDay(t.date) : (m === '' ? '' : fmtMins(m) + ' worked');
+  return '<article class="row ' + t.kind + '" data-go="task" data-arg="' + esc(t.sid) + '"><div class="rowtop"><span class="bed">' + esc(t.bed) + '</span><span class="tag ' + t.kind + '">' + label + '</span></div>' +
+    '<div class="act">' + esc(an(t.act)) + '</div><div class="facts"><b>' + esc(who) + '</b><span>' + esc(clock) + '</span></div>' +
+    (t.kind === 'paused' ? '<div class="strip pause">Paused: ' + esc(t.pr || 'no reason given') + '</div>' : '') +
+    (from ? '<div class="strip swap">Reassigned from ' + esc(wname(from)) + (sw && sw.at ? ', ' + esc(fmtStamp(sw.at)) : '') + (sw && sw.note ? ': ' + esc(sw.note) : '') + '</div>' : '') +
+    '<div class="btns"><button class="btn sm" data-go="reassign" data-arg="' + esc(t.sid) + '">Reassign</button><button class="btn sm primary" data-go="closeTask" data-arg="' + esc(t.sid) + '">Close task</button></div></article>';
+}
+/* Workers sharing one activity on one bed show as a single card with progress. Each worker's finished portion is verified on its own
+   (Verify portion): the other workers keep working and no session is closed. */
+function finishedFor(L, work) {
+  const bed = L[0].bed, act = L[0].act;
+  const since = Math.min(...L.map(t => new Date(t.date + 'T00:00:00').getTime()).filter(x => !isNaN(x)));
+  const inWin = x => !isFinite(since) || !x.end || x.end >= since - 6e4;
+  const pend = (work || verifyData().work).filter(w => w.bed === bed && w.act === act && inWin(w)).map(w => ({id: w.id, worker: w.worker, end: w.end, min: w.min, ver: false, by: ''}));
+  const have = new Set(pend.map(x => x.id));
+  const done = S.sync ? S.sync.log.filter(l => l.id && !have.has(l.id) && !l.ovr && l.bed === bed && l.act === act && inWin(l) && logVerified(l))
+    .map(l => ({id: l.id, worker: l.worker, end: l.end, min: l.min, ver: true, by: (logVerified(l) || {}).by || ''})) : [];
+  return pend.concat(done).sort((x, y) => (x.end || 0) - (y.end || 0));
+}
+function groupCard(L, fin) {
+  const t0 = L[0], kind = ['paused', 'active', 'wait'].find(k => L.some(t => t.kind === k)), label = {active: 'In progress', paused: 'Paused', wait: 'Not started'};
+  const total = L.length + fin.length, ring = c => '<span aria-hidden="true">' + c + '</span> ', nWait = fin.filter(w => !w.ver).length;
+  const co = cohortsOn(t0.bed).find(c => LIVE.includes(c.stage)), line = 'border-top:1px solid var(--line);margin-top:8px;padding-top:8px';
+  return '<article class="row ' + (nWait ? 'attn' : kind) + '"><div class="rowtop"><span class="bed">' + esc(t0.bed) + (co ? ' &middot; ' + esc(co.id) + ' &middot; ' + esc(co.crop) : '') + '</span><span class="tag ' + kind + '">' + label[kind] + '</span></div>' +
+    '<div class="act">' + esc(an(t0.act)) + '</div><div class="facts"><b>Worker progress</b><b>' + fin.length + ' / ' + total + '</b></div>' +
+    '<progress max="' + total + '" value="' + fin.length + '" style="width:100%;accent-color:var(--leaf)" aria-label="Workers finished"></progress>' +
+    fin.map(w => '<div style="' + line + '"><div class="facts"><b>' + ring('&#10003;') + esc(w.worker) + '</b><span class="tag ' + (w.ver ? 'ok' : 'warn') + '">' + (w.ver ? 'Verified' : 'Awaiting verification') + '</span></div>' +
+      '<div class="sub">Completed portion' + (w.end ? ' &middot; ' + esc(fmtTime(w.end)) : '') + (w.min !== '' && w.min != null ? ' &middot; ' + esc(fmtMins(Number(w.min))) : '') + (w.ver && w.by ? ' &middot; verified by ' + esc(w.by) : '') + '</div>' +
+      (w.ver ? '' : '<div class="btns"><button class="btn sm primary" data-go="verifyWork" data-arg="' + esc(w.id) + '">Verify portion</button></div>') + '</div>').join('') +
+    L.map(t => {
+      const m = minsNow(t), sw = (D.swaps || []).find(x => x.sid === t.sid) || S.reassignLog.find(x => x.sid === t.sid), from = (sw && sw.from) || t.rf || (S.reassigned[t.sid] || {}).from;
+      return '<div style="' + line + '"><div class="facts" data-go="task" data-arg="' + esc(t.sid) + '" style="cursor:pointer"><b>' + ring('&#9675;') + esc(wname(t.w)) + '</b><span class="tag ' + (t.kind === 'paused' ? 'paused' : t.kind === 'active' ? 'active' : 'wait') + '">' + label[t.kind] + '</span></div>' +
+        '<div class="sub">' + esc(t.kind === 'wait' ? 'Assigned ' + fmtDay(t.date) : (m === '' ? 'Started' : 'Started, ' + fmtMins(m) + ' worked')) + '</div>' +
+        (t.kind === 'paused' ? '<div class="strip pause">Paused: ' + esc(t.pr || 'no reason given') + '</div>' : '') +
+        (from ? '<div class="strip swap">Reassigned from ' + esc(wname(from)) + (sw && sw.note ? ': ' + esc(sw.note) : '') + '</div>' : '') +
+        '<div class="btns"><button class="btn sm" data-go="reassign" data-arg="' + esc(t.sid) + '">Reassign</button><button class="btn sm" data-go="closeTask" data-arg="' + esc(t.sid) + '">Close session</button></div></div>';
+    }).join('') + '</article>';
+}
+function boardCards(list) {
+  const seen = new Set(), work = verifyData().work;
+  return list.map(t => {
+    const key = t.bed + '|' + t.act;
+    if (seen.has(key)) return '';
+    seen.add(key);
+    const L = D.tasks.filter(x => x.bed === t.bed && x.act === t.act), fin = finishedFor(L, work);
+    return L.length + fin.length > 1 ? groupCard(L, fin) : taskRow(t);
+  }).join('');
+}
+function viewBoard() {
+  const all = D.tasks.slice(), n = k => all.filter(t => k === 'all' || t.kind === k).length;
+  const rank = {paused: 0, active: 1, wait: 2};
+  const list = all.filter(t => S.boardFilter === 'all' || t.kind === S.boardFilter).sort((a, b) => rank[a.kind] - rank[b.kind] || a.bed.localeCompare(b.bed));
+  const chips = [['all', 'All'], ['active', 'Working'], ['paused', 'Paused'], ['wait', 'Not started']].map(([k, l]) =>
+    '<button class="chip" data-filter="' + k + '" aria-pressed="' + (S.boardFilter === k) + '">' + l + ' ' + n(k) + '</button>').join('');
+  return '<h2 class="view">Open field sessions</h2><p class="hint">Everything workers have been given and not yet finished.</p><div class="chips" role="group" aria-label="Filter sessions">' + chips + '</div>' +
+    (list.length ? boardCards(list) : '<div class="empty">No sessions match. Use Assign task to give someone work.</div>') + waterHtml();
+}
+
+/* Today */
+function queueRow(i) {
+  return '<article class="row cq ' + i.pri + '" data-go="' + i.go + '" data-arg="' + esc(i.arg) + '"><div class="qrow"><div class="grow">' + (i.bed ? '<div class="bed">' + esc(i.bed) + '</div>' : '') +
+    '<div class="act">' + esc(i.title) + '</div><div class="sub">' + esc(i.detail) + '</div></div>' + ICON.chev + '</div></article>';
+}
+function viewToday() {
+  const q = buildQueue(), by = k => q.filter(i => i.pri === k);
+  const must = by('must'), attn = by('attn'), rout = by('routine');
+  const tab = S.todayTab || (must.length ? 'todo' : 'sessions');
+  const seg = [['sessions', 'Sessions', D.tasks.length], ['todo', 'To do', must.length], ['attention', 'Attention', attn.length], ['routine', 'Routine', rout.length]]
+    .map(([k, l, n]) => '<button class="chip' + (tab === k ? ' on' : '') + '" type="button" data-tt="' + k + '" aria-pressed="' + (tab === k) + '">' + l + ' ' + n + '</button>').join('');
+  const shown = S.showAllRoutine ? rout : rout.slice(0, 8);
+  let body;
+  if (tab === 'sessions') body = viewBoard();
+  else if (tab === 'todo') body = section('Must do', must.length, must.map(queueRow).join(''), 'Nothing urgent. Check Attention next.');
+  else if (tab === 'attention') body = section('Attention', attn.length, attn.map(queueRow).join(''), 'Nothing needs attention.');
+  else body = section('Routine', rout.length, shown.map(queueRow).join('') + (rout.length > 8 ? '<button class="btn" data-toggle="routine" style="width:100%">' + (S.showAllRoutine ? 'Show fewer' : 'Show all ' + rout.length) + '</button>' : ''), 'No routine items.');
+  return opsHtml() + '<div class="chips tt" role="group" aria-label="Today sections">' + seg + '</div>' + body;
+}
+
+/* Verify: everything a manager has to sign off, in one place */
+function verifyData() {
+  const t = today();
+  const plant = D.cohorts.filter(c => c.stage === 'PRE_PLANTING' && c.bed && !c.ver).sort((a, b) => String(a.dob || '9999').localeCompare(String(b.dob || '9999')));
+  const maturity = D.cohorts.filter(c => c.stage === 'GROWING' && c.hs && dayDiff(c.hs, t) <= 0).sort((a, b) => String(a.hs).localeCompare(String(b.hs)));
+  const harvest = D.cohorts.filter(c => c.stage === 'HARVEST_READY').sort((a, b) => a.bed.localeCompare(b.bed));
+  const turn = turnoverBeds(), releaseReady = turn.filter(bed => gateSteps(bed).every(x => x.status === 'VERIFIED'));
+  const resetDone = b => gateSteps(b).every(x => x.status === 'VERIFIED');
+  const release = [...new Set(turn.concat(resetBeds().filter(b => !resetDone(b))))].sort();   // beds still working through their gate steps
+  const readyBeds = [...new Set(resetBeds().filter(resetDone))].sort();                          // empty beds cleared for planting
+  // Finished by workers, not yet verified: the gate steps the server lists, plus any other finished task nobody has verified yet (last 7 days).
+  const gateIds = new Set(D.pendingWork.map(w => w.id));
+  const extra = S.sync ? S.sync.log.filter(l => l.id && l.end && l.worker && Date.now() - Number(l.end) < 7 * 864e5 && !gateIds.has(l.id) && !logVerified(l))
+    .map(l => ({phase: '', id: l.id, bed: l.bed, act: l.act, worker: l.worker, end: l.end, min: l.min, qty: l.qty, cohort: '', extra: true})) : [];
+  const work = D.pendingWork.concat(extra).sort((x, y) => (y.end || 0) - (x.end || 0));
+  const recent = S.sync ? S.sync.log.filter(l => l.end && Date.now() - Number(l.end) < 48 * 36e5).sort((a, b) => (b.end || 0) - (a.end || 0)) : [];
+  return {work, plant, maturity, harvest, release, releaseReady, readyBeds, recent};
+}
+function verifyCount() {
+  const v = verifyData();
+  return v.plant.length + v.maturity.length + v.harvest.length + v.releaseReady.length + v.work.length;
+}
+function viewVerify() {
+  const v = verifyData();
+  const plantRows = v.plant.map(c => {
+    const needs = prepNeeds(c.bed), ok = needs.filter(n => n.ok).length, miss = needs.length - ok;
+    return '<article class="row ' + (miss ? 'attn' : 'active') + '" data-go="verifyBed" data-arg="' + esc(c.id) + '"><div class="qrow"><div class="grow"><div class="rowtop"><span class="bed">' + esc(c.bed) + '</span><span class="tag ' + (miss ? 'warn' : 'ok') + '">' + (miss ? plural(miss, 'prep step') + ' missing' : 'Prep done') + '</span></div>' +
+      '<div class="act">Verify the bed is ready for ' + esc(c.crop) + '</div><div class="sub">' + (needs.length ? ok + ' of ' + needs.length + ' required prep steps done. ' : '') + 'Planting planned ' + esc(fmtDay(c.dob)) + '. Planting is blocked until you verify.</div></div>' + ICON.chev + '</div></article>';
+  }).join('');
+  const selN = v.work.filter(w => S.vsel.has(w.id)).length;
+  const bulkBar = v.work.length ? '<div class="bulk"><button class="btn" type="button" data-vall>' + (selN === v.work.length ? 'Clear selection' : 'Select all') + '</button><span class="mu">' + selN + ' selected</span>' +
+    '<button class="btn primary" type="button" data-vapply' + (selN ? '' : ' disabled') + '>Verify selected (' + selN + ')</button><button class="btn" type="button" data-vapplyall>Verify all (' + v.work.length + ')</button></div>' : '';
+  const workRows = v.work.map(w => {
+    const open = cohortsOn(w.bed).some(c => c.stage === 'PRE_PLANTING' && !c.ver);
+    return '<article class="row attn" data-go="verifyWork" data-arg="' + esc(w.id) + '"><div class="qrow"><div style="padding:4px 10px 0 0"><input type="checkbox" class="vsel" data-vsel="' + esc(w.id) + '"' + (S.vsel.has(w.id) ? ' checked' : '') + ' aria-label="Select this work to verify"></div><div class="grow"><div class="rowtop"><span class="bed">' + esc(w.bed) + '</span><span class="tag warn">Needs verification</span></div>' +
+      '<div class="act">' + esc(an(w.act)) + '</div><div class="sub">Done by ' + esc(w.worker) + (w.end ? ', ' + esc(fmtStamp(w.end)) : '') + (w.min !== '' && w.min != null ? ', ' + esc(fmtMins(Number(w.min))) : '') + (w.qty ? ', ' + esc(w.qty) : '') + '</div>' +
+      '<div class="sub">' + (w.extra ? 'Check this task was done properly.' : /post/i.test(w.phase) ? 'Check this clean-up step was done properly before releasing the bed.' : 'Check the bed is empty, cleared and checked.' + (open ? ' A crop is waiting to be planted here.' : '')) + '</div></div>' + ICON.chev + '</div></article>';
+  }).join('');
+  const STEP_TAG = {VERIFIED: ['ok', 'Verified'], DONE: ['warn', 'Done, awaiting verification'], IN_PROGRESS: ['info', 'In progress'], ASSIGNED: ['info', 'Assigned'], OPEN: ['warn', 'Not done']}, NOT_DONE = ['warn', 'Not done'];
+  const releaseRows = v.release.map(bed => {
+    const cs = cohortsOn(bed).filter(c => c.stage === 'HARVEST_COMPLETE' || c.stage === 'TERMINATED');
+    const steps = turnoverSteps(bed), req = steps.filter(x => x.gate), vok = req.filter(x => x.status === 'VERIFIED').length, ready = vok === req.length;
+    let lastSec = 0;
+    const stepRowsAll = steps.map(x => { const a = D.actByName[x.label], sc = secOf(a), head = sc !== lastSec ? '<div class="sub" style="margin-top:8px"><b>' + esc(SEC[sc]) + '</b></div>' : ''; lastSec = sc; const info = x.status === 'INFO', t = info ? ['', x.note] : (STEP_TAG[x.status] || NOT_DONE); return head + '<div class="rowtop" style="margin-top:6px' + (info ? ';opacity:.6' : '') + '"><span class="sub">' + esc(an(x.label)) + (a && PM_ASK[a.group] ? ' - ' + esc(PM_ASK[a.group]) : '') + '</span><span class="tag ' + t[0] + '"' + (info ? ' style="font-weight:400;font-size:12px"' : '') + '>' + esc(t[1]) + '</span></div>'; }).join('');
+    const stepRows = (() => { const open = [], vdone = []; let lastSec2 = 0;
+      steps.forEach(x => { const a = D.actByName[x.label], info = x.status === 'INFO'; if (info) return; const t = STEP_TAG[x.status] || NOT_DONE;
+        const row = '<div class="rowtop" style="margin-top:6px"><span class="sub">' + esc(an(x.label)) + (a && PM_ASK[a.group] ? ' - ' + esc(PM_ASK[a.group]) : '') + '</span><span class="tag ' + t[0] + '">' + esc(t[1]) + '</span></div>';
+        (x.status === 'VERIFIED' ? vdone : open).push(row); });
+      return (open.length ? '<div class="sub" style="margin-top:8px"><b>Still to do (' + open.length + ')</b></div>' + open.join('') : '') + (vdone.length ? '<details style="margin-top:8px"><summary class="sub" style="cursor:pointer"><b>' + vdone.length + ' verified step' + (vdone.length > 1 ? 's' : '') + '</b></summary>' + vdone.join('') + '</details>' : ''); })();
+    return '<article class="row ' + (ready ? 'active' : 'attn') + '" data-go="' + (cs.length ? 'turnover' : 'bed') + '" data-arg="' + esc(bed) + '"><div class="qrow"><div class="grow"><div class="rowtop"><span class="bed">' + esc(bed) + '</span><span class="tag ' + (ready ? 'ok' : 'warn') + '">' + (ready ? (cs.length ? 'Ready to release' : 'Bed ready') : vok + ' of ' + req.length + ' required verified') + '</span></div>' +
+      '<div class="act">' + (cs.length ? 'Verify turnover for ' + esc(cs.map(c => c.crop).join(', ')) : 'Required steps before the next planting') + '</div>' + stepRows +
+      '<div class="sub" style="margin-top:6px">' + (ready ? (cs.length ? 'Every required step is verified. Verifying frees the bed for the next planting.' : 'Every required step is verified. The bed is ready for its next planting.') : 'The bed is ready once every step above is verified, in any order.') + '</div></div>' + ICON.chev + '</div></article>';
+  }).join('');
+  const readyRows = v.readyBeds.map(bed => {
+    const steps = gateSteps(bed), nv = steps.filter(x => x.status === 'VERIFIED').length;
+    return '<details class="row active"><summary style="cursor:pointer;list-style:none"><div class="rowtop"><span class="bed">' + esc(bed) + '</span><span><span class="tag ok">Ready for planting</span> <span class="tag ok">' + nv + ' of ' + steps.length + ' verified</span></span></div></summary>' +
+      steps.map(x => '<div class="rowtop" style="margin-top:6px"><span class="sub">' + esc(an(x.label)) + '</span><span class="tag ok">Verified</span></div>').join('') +
+      '<div class="rowtop" style="margin-top:8px"><span></span><span class="tag" data-go="bed" data-arg="' + esc(bed) + '" style="cursor:pointer">Open bed &rsaquo;</span></div></details>';
+  }).join('');
+  const pend = {}; v.work.forEach(w => { pend[w.bed + '|' + w.act + '|' + w.end] = w.id; });
+  // Work completed in the last 48 hours, organised by bed: what needs you first, then verified work, with every override of a batch folded into one line.
+  const byBedR = {};
+  v.recent.slice(0, 120).forEach(l => { (byBedR[l.bed] = byBedR[l.bed] || []).push(l); });
+  const bedNum = x => String(x).split(/\D+/).map(n => n.padStart(4, '0')).join('.');
+  const bedBlocks = Object.keys(byBedR).map(bed => {
+    const items = byBedR[bed].map(l => ({l, pid: pend[l.bed + '|' + l.act + '|' + l.end]}));
+    const need = items.filter(x => x.pid), ovs = items.filter(x => !x.pid && x.l.ovr), ver = items.filter(x => !x.pid && !x.l.ovr);
+    const line = (x, tag) => '<div class="rowtop" style="margin-top:6px' + (x.pid ? ';cursor:pointer' : '') + '"' + (x.pid ? ' data-go="verifyWork" data-arg="' + esc(x.pid) + '"' : '') + '><span class="sub"><b>' + esc(an(x.l.act)) + '</b><br>' + esc(wname(x.l.worker)) + ', ' + esc(dayHead(x.l.end) + ' ' + fmtTime(x.l.end)) + (x.l.min !== '' && x.l.min != null ? ', ' + esc(fmtMins(Number(x.l.min))) : '') + (x.l.qty ? ', ' + esc(x.l.qty) : '') + (!x.pid && (logVerified(x.l) || {}).by ? ', verified by ' + esc(logVerified(x.l).by) : '') + '</span>' + tag + '</div>';
+    const grp = (title, body) => body ? '<div class="sub" style="margin-top:10px"><b>' + title + '</b></div>' + body : '';
+    // overrides: one line per batch (same time and person), steps listed underneath
+    const batches = {};
+    ovs.forEach(x => { const k = Math.floor((x.l.end || 0) / 60000); (batches[k] = batches[k] || []).push(x); });
+    const ovHtml = Object.keys(batches).sort((p, q) => q - p).map(k => { const g = batches[k], f = g[0].l, by = (logVerified(f) || {}).by || 'Manager';
+      return '<div style="margin-top:6px"><div class="sub"><b>' + g.length + ' step' + (g.length > 1 ? 's' : '') + ' overridden</b> by ' + esc(by) + ', ' + esc(dayHead(f.end) + ' ' + fmtTime(f.end)) + '</div><div class="sub" style="opacity:.8">' + g.map(x => esc(an(x.l.act))).join('<br>') + '</div></div>'; }).join('');
+    const sum = (need.length ? '<span class="tag warn">' + need.length + ' need verification</span> ' : '') + (ver.length ? '<span class="tag ok">' + ver.length + ' verified</span> ' : '') + (ovs.length ? '<span class="tag ok">' + ovs.length + ' overridden</span>' : '');
+    return {bed, need: need.length, html: '<details class="row ' + (need.length ? 'attn' : 'routine') + '"' + (need.length ? ' open' : '') + '><summary style="cursor:pointer;list-style:none"><div class="rowtop"><span class="bed">' + esc(bed) + '</span><span>' + sum + '</span></div></summary>' +
+      grp('Needs your verification', need.map(x => line(x, '<span class="tag warn">Verify</span>')).join('')) + grp('Verified', ver.map(x => line(x, '<span class="tag ok">Verified</span>')).join('')) + grp('Overridden', ovHtml) + '</details>'};
+  });
+  const recentRows = bedBlocks.sort((x, y) => (y.need > 0) - (x.need > 0) || bedNum(x.bed).localeCompare(bedNum(y.bed))).map(x => x.html).join('');
+  return '<h2 class="view">Verify</h2><p class="hint">Everything a manager has to sign off, in one place: work workers have finished, beds before planting, crops before harvest, finished harvests and beds ready to release.</p>' +
+    section('Completed work to verify', v.work.length, bulkBar + workRows, 'No finished work is waiting for your verification.') +
+    section('Verify bed ready for planting', v.plant.length + v.readyBeds.length, plantRows + readyRows, 'No bed is waiting to be verified for planting.') +
+    section('Verify crop is ready to harvest', v.maturity.length, v.maturity.map(cohortCard).join(''), 'No growing crop has reached its harvest window.') +
+    section('Mark harvest finished', v.harvest.length, v.harvest.map(cohortCard).join(''), 'No crop is waiting to be marked harvested.') +
+    section('Verify turnover and release bed', v.release.length, releaseRows, 'No bed is waiting for turnover.') +
+    section('Work completed in the last 48 hours', S.sync ? v.recent.length : '', S.sync ? recentRows : '<div class="empty">Loading completed work.</div>', 'No work was completed in the last 48 hours.');
+}
+
+/* Harvest ready */
+function cohortCard(c) {
+  const t = today(), open = c.stage === 'GROWING' && c.hs && dayDiff(c.hs, t) <= 0;
+  let btns = '';
+  if (c.stage === 'HARVEST_READY') btns = '<button class="btn sm" data-go="dispatch" data-arg="' + esc(c.bed + '::' + ((harvestActFor(c.bed) || {}).name || '')) + '">Assign harvest</button><button class="btn sm primary" data-go="harvestDone" data-arg="' + esc(c.id) + '">Mark harvest complete</button>';
+  else btns = '<button class="btn sm' + (open ? ' primary' : '') + '" data-go="verifyReady" data-arg="' + esc(c.id) + '">Verify harvest ready</button>';
+  return '<article class="row ' + (c.stage === 'HARVEST_READY' ? 'active' : open ? 'attn' : 'routine') + '" data-go="bed" data-arg="' + esc(c.bed) + '"><div class="rowtop"><span class="bed">' + esc(c.bed) + '</span><span class="tag ' + (c.stage === 'HARVEST_READY' ? 'ok' : open ? 'warn' : 'wait') + '">' + STAGE_TEXT[c.stage] + '</span></div>' +
+    '<div class="act">' + esc(c.crop) + '</div><div class="sub">' + esc(windowText(c)) + '</div><div class="sub">' + esc(c.dl) + ' ' + esc(fmtDay(c.dob)) + '</div><div class="btns">' + btns + '</div></article>';
+}
+function lookupHtml() {
+  return '<form class="find" id="findForm"><input id="lookup" list="bedlist" placeholder="Bed ID, for example GH-4-G02" value="' + esc(S.lookup) + '" autocapitalize="characters" autocomplete="off" aria-label="Bed ID">' +
+    '<datalist id="bedlist">' + D.beds.map(b => '<option value="' + esc(b.id) + '">').join('') + '</datalist><button class="btn primary" type="submit">Find bed</button><button class="btn" type="button" data-act="scan">Scan QR</button></form>';
+}
+function viewReady() {
+  const t = today(), byHs = (a, b) => String(a.hs || '9999').localeCompare(String(b.hs || '9999'));
+  const ready = D.cohorts.filter(c => c.stage === 'HARVEST_READY').sort((a, b) => a.bed.localeCompare(b.bed));
+  const open = D.cohorts.filter(c => c.stage === 'GROWING' && c.hs && dayDiff(c.hs, t) <= 0).sort(byHs);
+  const soon = D.cohorts.filter(c => c.stage === 'GROWING' && !(c.hs && dayDiff(c.hs, t) <= 0)).sort(byHs);
+  const soonShown = S.showAllGrowing ? soon : soon.slice(0, 6);
+  return '<h2 class="view">Harvest</h2><p class="hint">Look up a bed, or scan its QR code, to see what to do there.</p>' + lookupHtml() +
+    section('Verified, ready to harvest', ready.length, ready.map(cohortCard).join(''), 'No crop is verified for harvest.') +
+    section('Window open, not yet verified', open.length, open.map(cohortCard).join(''), 'No growing crop has reached its harvest window.') +
+    section('Growing', soon.length, soonShown.map(cohortCard).join('') + (soon.length > 6 ? '<button class="btn" data-toggle="growing" style="width:100%">' + (S.showAllGrowing ? 'Show fewer' : 'Show all ' + soon.length) + '</button>' : ''), 'No other crops are growing.');
+}
+
+/* Harvest complete */
+function viewDone() {
+  const beds = turnoverBeds(), free = openBeds();
+  const rows = beds.map(bed => {
+    const needs = turnoverNeeds(bed), ok = needs.filter(n => n.ok).length, cs = cohortsOn(bed).filter(c => c.stage === 'HARVEST_COMPLETE' || c.stage === 'TERMINATED');
+    const pct = needs.length ? Math.round(ok / needs.length * 100) : 100, ready = ok === needs.length;
+    return '<article class="row ' + (ready ? 'active' : 'attn') + '" data-go="turnover" data-arg="' + esc(bed) + '"><div class="qrow"><div class="grow"><div class="rowtop"><span class="bed">' + esc(bed) + '</span><span class="tag ' + (ready ? 'ok' : 'warn') + '">' + (ready ? 'Ready to release' : 'Steps open') + '</span></div>' +
+      '<div class="act">' + esc(cs.map(c => c.crop).join(', ')) + '</div><div class="sub">' + esc(cs.map(c => STAGE_TEXT[c.stage]).join(', ')) + ', ' + ok + ' of ' + needs.length + ' steps done</div>' +
+      '<div class="meter" aria-hidden="true"><i style="width:' + pct + '%"></i></div></div>' + ICON.chev + '</div></article>';
+  }).join('');
+  const chips = free.length ? '<div class="chips">' + free.map(b => '<button class="chip" data-go="bed" data-arg="' + esc(b.id) + '">' + esc(b.id) + '</button>').join('') + '</div>' : '';
+  return '<h2 class="view">Turnover</h2><p class="hint">Beds that finished or ended a crop. Finish the clean-up steps, then verify turnover to release the bed for the next planting.</p>' +
+    section('Waiting for turnover', beds.length, rows, 'No bed is waiting for turnover.') +
+    section('Open beds', free.length, chips, 'Every verified bed has a crop on it.');
+}
+
+/* Scouting */
+function viewScout() {
+  if (!S.sync) return '<h2 class="view">Scouting findings</h2><div class="empty">Loading findings.</div>';
+  const all = S.sync.scouts.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const beds = [...new Set(all.map(s => s.bed))].sort();
+  const domains = [...new Set(all.flatMap(s => s.domains))].sort();
+  const list = all.filter(s => (!S.scoutBed || s.bed === S.scoutBed) && (!S.scoutDomain || s.domains.includes(S.scoutDomain)) && s.sev >= (S.scoutSev || 0));
+  const sevChips = [[0, 'Any severity'], [2, 'Moderate and up'], [3, 'High and up'], [4, 'Critical']].map(([v, l]) => '<button class="chip" data-scoutsev="' + v + '" aria-pressed="' + (S.scoutSev === v) + '">' + l + '</button>').join('');
+  const domChips = '<button class="chip" data-scoutdom="" aria-pressed="' + (!S.scoutDomain) + '">All types</button>' + domains.map(d => '<button class="chip" data-scoutdom="' + esc(d) + '" aria-pressed="' + (S.scoutDomain === d) + '">' + esc(d) + '</button>').join('');
+  const rows = list.map(s => '<article class="row sev' + s.sev + '" data-go="scout" data-arg="' + esc(s.id) + '"><div class="rowtop"><span class="bed">' + esc(s.bed) + '</span><span class="tag ' + (s.sev >= 4 ? 'must' : s.sev === 3 ? 'warn' : 'wait') + '">' + sevLabel(s.sev) + '</span></div>' +
+    '<div class="tags">' + s.domains.map(d => '<span class="tag wait">' + esc(d) + '</span>').join('') + '</div>' + (s.note ? '<div class="act" style="font-weight:400">' + esc(s.note) + '</div>' : '') +
+    '<div class="facts"><b>' + esc(wname(s.workerId)) + '</b><span>' + esc(ago(s.at)) + '</span></div></article>').join('');
+  return '<h2 class="view">Scouting findings</h2><p class="hint">The most recent 50 findings from the field.</p>' +
+    '<label for="scoutBed" style="margin-top:4px">Bed</label><select id="scoutBed"><option value="">All beds</option>' + beds.map(b => '<option' + (S.scoutBed === b ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>' +
+    '<div class="chips" role="group" aria-label="Finding type">' + domChips + '</div><div class="chips" role="group" aria-label="Severity">' + sevChips + '</div>' +
+    section('Findings', 'Showing ' + list.length + ' of ' + all.length, rows, 'No findings match these filters.');
+}
+
+/* Activity log and reassignments */
+function viewLog() {
+  if (!S.sync) return '<h2 class="view">Activity log</h2><div class="empty">Loading the log.</div>';
+  const seg = '<div class="chips" role="group" aria-label="Log view"><button class="chip" data-logview="done" aria-pressed="' + (S.logView === 'done') + '">Completed work</button><button class="chip" data-logview="swap" aria-pressed="' + (S.logView === 'swap') + '">Reassignments</button></div>';
+  if (S.logView === 'swap') {
+    const server = D.swaps || [];
+    const local = S.reassignLog.filter(l => !server.some(x => x.sid === l.sid && x.to === l.to && Math.abs((x.at || 0) - l.at) < 120000));
+    const legacy = D.tasks.filter(t => t.rf && !server.some(x => x.sid === t.sid) && !local.some(x => x.sid === t.sid)).map(t => ({sid: t.sid, bed: t.bed, act: t.act, from: t.rf, to: t.w, note: '', at: null, by: ''}));
+    const list = local.concat(server, legacy);
+    const rows = list.map(r => '<article class="row wait"><div class="rowtop"><span class="bed">' + esc(r.bed) + '</span>' + (r.at ? '<span class="sub">' + esc(fmtStamp(r.at)) + '</span>' : '') + '</div><div class="act">' + esc(an(r.act)) + '</div>' +
+      '<div class="facts"><span>From <b>' + esc(wname(r.from)) + '</b></span><span>To <b>' + esc(wname(r.to)) + '</b></span></div>' + (r.note ? '<div class="sub">&ldquo;' + esc(r.note) + '&rdquo;</div>' : '') + (r.by ? '<div class="sub">By ' + esc(r.by) + '</div>' : '') + '</article>').join('');
+    return '<h2 class="view">Activity log</h2>' + seg + section('Session handoffs', list.length, rows, 'No handoffs recorded on this device yet. When you reassign a task here, it is listed with who it moved from and to.');
+  }
+  const workers = [...new Set(S.sync.log.map(l => l.worker))].sort(), beds = [...new Set(S.sync.log.map(l => l.bed))].sort();
+  const list = S.sync.log.filter(l => (!S.logWorker || l.worker === S.logWorker) && (!S.logBed || l.bed === S.logBed)).sort((a, b) => (b.end || 0) - (a.end || 0));
+  let last = '', rows = '';
+  list.forEach(l => {
+    const h = l.end ? dayHead(l.end) : 'No end time';
+    if (h !== last) { rows += '<h2 class="sec" style="font-size:20px">' + esc(h) + '</h2>'; last = h; }
+    rows += '<article class="row active"><div class="rowtop"><span class="bed">' + esc(l.bed) + '</span>' + (l.flag ? '<span class="tag warn">Follow up</span>' : '') + '</div><div class="act">' + esc(an(l.act)) + '</div>' +
+      '<div class="facts"><b>' + esc(l.worker) + '</b><span>' + esc([l.end ? fmtTime(l.end) : '', fmtMins(Number(l.min)), l.qty].filter(Boolean).join(', ')) + '</span></div>' + (l.rf ? '<div class="strip swap">Reassigned from ' + esc(wname(l.rf)) + '</div>' : '') + '</article>';
+  });
+  return '<h2 class="view">Activity log</h2>' + seg +
+    '<label for="logWorker" style="margin-top:4px">Worker</label><select id="logWorker"><option value="">All workers</option>' + workers.map(w => '<option' + (S.logWorker === w ? ' selected' : '') + '>' + esc(w) + '</option>').join('') + '</select>' +
+    '<label for="logBed">Bed</label><select id="logBed"><option value="">All beds</option>' + beds.map(b => '<option' + (S.logBed === b ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select>' +
+    (list.length ? rows : section('Completed work', 0, '', 'No completed work matches.'));
+}
+
+function opsHtml() {
+  const open = D.tasks.length, attn = verifyCount(), t = today();
+  const done = ((S.sync && S.sync.log) || []).filter(l => l.end && ymd(new Date(l.end)) === t).length;
+  return '<section class="ops" aria-label="Today operations"><h3>Today’s operations</h3><div class="ops-grid">' +
+    '<div class="ops-tile"><b>' + open + '</b><span>Open sessions</span></div>' +
+    '<div class="ops-tile' + (attn ? ' warn' : '') + '"><b>' + attn + '</b><span>Needs attention</span></div>' +
+    '<div class="ops-tile"><b>' + done + '</b><span>Completed</span></div></div></section>';
+}
+function viewMore() {
+  const tile = (attrs, icon, label, sub) => '<button class="mtile" type="button" ' + attrs + '>' + icon + '<b>' + label + '</b><span>' + sub + '</span></button>';
+  const ready = D.cohorts.filter(c => c.stage === 'HARVEST_READY').length, turn = turnoverBeds().length;
+  const scouts = S.sync ? S.sync.scouts.length : 0, swaps = (D.swaps || []).length;
+  return '<h2 class="view">More</h2><p class="hint">Everything else, by job.</p><div class="mgrid">' +
+    tile('data-tab="ready"', ICON.ready, 'Harvest ready', ready + ' ready to pick') +
+    tile('data-tab="done"', ICON.done, 'Turnover', turn + ' waiting to release') +
+    tile('data-tab="scout"', ICON.scout, 'Scouting', scouts + ' findings') +
+    tile('data-tab="log" data-logview="swap"', ICON.swap, 'Reassignments', swaps + ' handoffs') +
+    tile('data-act="water"', ICON.water, 'Log water', 'Water and fertigation runs') +
+    tile('data-act="refresh"', ICON.refresh, 'Refresh', 'Reload from the workbook') +
+    '</div><button class="btn" type="button" data-act="logout" style="width:100%">Sign out</button>';
+}
+function viewHtml() { return {board: viewBoard, today: viewToday, verify: viewVerify, ready: viewReady, done: viewDone, scout: viewScout, log: viewLog, more: viewMore}[S.tab](); }
+
+function render() {
+  const app = $('#app');
+  if (!S.token) { app.innerHTML = loginHtml(); const f = $('#loginForm'); if (f) f.addEventListener('submit', onLogin); return; }
+  const y = window.scrollY;
+  app.innerHTML = headerHtml() + bannerHtml() + '<main id="main" tabindex="-1">' + viewHtml() + '</main>' + navHtml() +
+    (['board', 'today'].includes(S.tab) ? '<button class="fab" data-go="dispatch" data-arg="">Assign task</button>' : '');
+  window.scrollTo(0, y);
+}
+
+/* ---------- login / logout ---------- */
+async function onLogin(e) {
   e.preventDefault();
-  if(e.target.id==='lf'){
-    const id=$('#wid').value.trim().toLowerCase(),pin=$('#pin').value.trim(),er=$('#lerr'),btn=e.target.querySelector('button[type=submit]');
-    if(!id||!pin){er.textContent='Enter your Worker ID and PIN.';er.hidden=false;return}
-    btn.disabled=true;btn.textContent='Signing in…';er.hidden=true;
-    const r=await api('workerLogin',{user:id,pin});
-    if(!r.ok){er.textContent=r.code==='NET'?'Cannot reach the server. Check your connection and try again.':r.error;er.hidden=false;btn.disabled=false;btn.textContent='Sign in';return}
-    S.token=r.token;S.user=r.user;loadData(r.user.id);writeAuth();
-    ui.loginMsg='';ui.online=true;ui.tab='today';save();render();pull();
+  const id = $('#lid').value.trim(), pin = $('#lpin').value.trim(), btn = $('#lgo'), err = $('#lerr');
+  btn.disabled = true; btn.textContent = 'Signing in'; err.hidden = true;
+  try {
+    const r = await api('login', {user: id, pin, app: 'gh_managerapp', device: navigator.userAgent});
+    const u = r.user || {};
+    if (!MANAGER_ROLES.includes(String(g(u, 'role') || '').toLowerCase())) throw new Error('This account is not a manager or founder. Use the worker app instead.');
+    S.token = r.token; S.user = {id: g(u, 'id'), name: g(u, 'name') || id, role: g(u, 'role')}; S.loginErr = ''; S.tab = 'today';
+    D = emptyData(); S.sync = null; S.loadedAt = 0; S.netErr = '';
+    render(); refresh();
+  } catch (ex) {
+    err.textContent = ex.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Sign in';
+    $('#lpin').value = '';
   }
-  if(e.target.id==='mf'){
-    const g=gate;if(!g)return;
-    const hit=resolveBed($('#mbed').value);
-    if(!hit||hit.bed!==g.expectBed){toast('Type the bed this task is assigned to: '+g.expectBed);return}
-    const code=Object.keys(D.qr||{}).find(c=>D.qr[c]===g.expectBed&&PLAQUE_RE.test(c));
-    if(!code){toast('No plaque code is registered for '+g.expectBed+'. Ask a manager.');return}
-    onScanned({bed:g.expectBed,code});
-  }
-  if(e.target.id==='qf'){
-    const raw=$('#qr').value.trim(),hit=resolveBed(raw);
-    if(hit){ui.q='';ui.bed=hit.bed;if(hit.code)enqueue('wScan',{code:hit.code,bedId:hit.bed,at:Date.now()});render()}
-    else{ui.q=raw;toast('No bed matches "'+raw+'". Use a code like GH-2-B03.')}
-  }
-});
-document.addEventListener('input',e=>{
-  const i=e.target.id;
-  if(i==='aq'){sh.q=e.target.value;drawActs()}
-  else if(i==='sc-note')ui.scout.note=e.target.value;
-  else if(i==='sc-val')ui.scout.value=e.target.value;
-  else if(i==='is-note')ui.issue.note=e.target.value;
-  else if(i==='bq'){ui.bq=e.target.value;$('#bedlist').innerHTML=bedListHtml()}
-  else if(i==='wid')ui.wid=e.target.value;
-});
-document.addEventListener('change',e=>{
-  const i=e.target.id;
-  if(i==='rem')ui.remember=e.target.checked;
-  else if(i==='sc-bed')ui.scout.bed=e.target.value;
-  else if(i==='is-bed')ui.issue.bed=e.target.value;
-  else if(i==='sc-photo'&&e.target.files[0]){
-    const f=e.target.files[0],r=new FileReader();
-    r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ui.scout.photo=c.toDataURL('image/jpeg',.7);render()};im.src=r.result};r.readAsDataURL(f);
-  }
-});
-/* ---------- server link (Apps Script web app on the VPOS-GH workbook) ---------- */
-async function api(action,payload={}){
-  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),25000);
-  try{
-    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl.signal,
-      body:JSON.stringify(Object.assign({action,token:S.token,device:navigator.userAgent},payload))});
-    const j=await r.json();if(j&&!j.ok&&j.error==='Session expired')j.code='AUTH';return j;
-  }catch(e){return{ok:false,code:'NET',error:'Cannot reach the server.'}}
-  finally{clearTimeout(to)}
 }
-function enqueue(k,p){S.queue.push({k,u:S.user.id,p,t:Date.now()});save();paintTop();flush()}
-function softRender(){const a=document.activeElement;if(!$('#sheet').hidden||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))paintTop();else render()}
-function expire(){save();clearAuth();S.token=null;S.user=null;ui.loginMsg='Your session expired. Sign in again to finish syncing.';render()}
-let flushing=false;
-async function flush(){
-  if(flushing||!S.token||!S.user)return;flushing=true;
-  try{
-    for(;;){
-      const i=S.queue.findIndex(q=>q.u===S.user.id);if(i<0)break;
-      const q=S.queue[i],r=await api(q.k,q.p);
-      if(r.ok){S.queue.splice(i,1);save();ui.online=true;continue}
-      if(r.code==='NET'){ui.online=false;break}
-      if(r.code==='AUTH'){expire();break}
-      S.queue.splice(i,1);if(q.k==='wStart')S.sessions=S.sessions.filter(x=>x.id!==q.p.sessionId);save();toast('Not saved: '+r.error);pull();
-    }
-  }finally{flushing=false;if(S.user)softRender()}
+async function logout() {
+  const tk = S.token; try { if (tk && !DEMO) await api('wLogout', {token: tk}); } catch (e) {}
+  S.token = null; S.user = null; S.sync = null; S.reassignLog = []; S.reassigned = {}; D = emptyData(); S.loginErr = ''; closeSheet(); render();
 }
-function actIdByName(n){
-  const k=String(n||'').trim().toLowerCase(),a=D.acts.find(x=>x.name.toLowerCase()===k);if(a)return a.id;
-  const id='X-'+k.replace(/\W+/g,'-');D.acts.push({id,name:String(n),group:'Other',phase:'Maintenance',count:false,unit:'',avail:false,desc:''});return id;
-}
-function applySync(r){
-  D.beds=r.beds;D.bays=r.bays;D.qr=r.qr||{};if(r.acts.length)D.acts=r.acts;
-  S.ref={beds:D.beds,bays:D.bays,acts:D.acts,qr:D.qr};
-  if(!D.bays.find(b=>b.id===ui.bay)&&D.bays[0])ui.bay=D.bays[0].id;
-  const pend=new Set(S.queue.map(q=>q.p.sessionId).filter(Boolean)),pid=new Set(S.queue.map(q=>q.p.id).filter(Boolean));
-  const fresh=r.sessions.filter(x=>!pend.has(x.id)&&x.startAt!==null||x.status==='ASSIGNED'&&!pend.has(x.id)).map(x=>({id:x.id,workerId:x.workerId,managerId:x.managerId,byName:x.byName||'',assignedAt:x.assignedAt||null,bedId:x.bedId,actId:actIdByName(x.actName),status:x.status,startAt:x.startAt,endAt:x.endAt,pauses:x.pauses,cropId:x.cropId||undefined,qtyText:x.qtyText,ra:x.ra||undefined}));
-  S.sessions=fresh.concat(S.sessions.filter(x=>pend.has(x.id)));
-  S.cohorts=r.cohorts;S.log=r.log;S.handed=r.handedOff||[];
-  S.scouts=r.scouts.concat(S.scouts.filter(x=>pid.has(x.id)));
-  S.issues=r.issues.concat(S.issues.filter(x=>pid.has(x.id)));
-  S.fertLogs=(r.fertLogs||[]).concat(S.fertLogs.filter(x=>pid.has(x.id)));
-}
-async function pull(){
-  if(!S.token||!S.user)return;
-  await flush();
-  if(!S.user||S.queue.some(q=>q.u===S.user.id))return;
-  const r=await api('wSync');
-  if(r.ok){ui.online=true;applySync(r);save();softRender()}
-  else if(r.code==='AUTH')expire();
-  else if(r.code==='NET'){ui.online=false;paintTop()}
-  else toast('Could not load the workbook: '+r.error);
-}
-setInterval(()=>{if(!document.hidden)pull()},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 
-render();if(S.token&&S.user)pull();
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4200); }
+
+/* ---------- bottom sheets ---------- */
+function openSheet(title, body, foot, handlers, onMount) {
+  S.sheet = {handlers: handlers || {}};
+  const el = $('#sheet');
+  el.innerHTML = '<div class="scrim" data-close></div><section class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><header><h2 id="sheetTitle">' + esc(title) + '</h2><button class="x" data-close aria-label="Close">&times;</button></header>' +
+    '<div class="body">' + body + '<p class="err" id="sheetErr" role="alert" hidden></p></div><footer>' + foot + '</footer></section>';
+  el.hidden = false; document.body.classList.add('lock');
+  if (onMount) onMount();
+  const first = el.querySelector('.body input:not([type=checkbox]),.body select,.body textarea'); if (first) first.focus(); else el.querySelector('.x').focus();
+}
+function closeSheet() { const el = $('#sheet'); el.hidden = true; el.innerHTML = ''; S.sheet = null; document.body.classList.remove('lock'); }
+async function bulkVerify(mode) {
+  const work = verifyData().work, ids = mode === 'all' ? work.map(w => w.id) : work.map(w => w.id).filter(id => S.vsel.has(id));
+  if (!ids.length) { toast('Select the work to verify first', true); return; }
+  if (mode === 'all' && !confirm('Verify all ' + ids.length + ' finished tasks? Your name is recorded on each one.')) return;
+  toast('Verifying ' + ids.length + ' task' + (ids.length > 1 ? 's' : '') + '...');
+  try {
+    await api('verifyWork', {ids});
+    ids.forEach(id => S.vsel.delete(id));
+    toast('Verified ' + ids.length + ' task' + (ids.length > 1 ? 's' : ''));
+    await refresh({sync: true});
+  } catch (e) { toast(e.message, true); await refresh({sync: true}); }
+}
+async function runDo(btn) {
+  const h = S.sheet && S.sheet.handlers[btn.dataset.do]; if (!h) return;
+  const err = $('#sheetErr'), label = btn.textContent;
+  err.hidden = true; btn.disabled = true; btn.textContent = 'Saving';
+  try {
+    const res = (await h(btn)) || {};
+    if (res.keep) { btn.disabled = false; btn.textContent = label; return; }
+    closeSheet(); if (res.toast) toast(res.toast);
+    await refresh({sync: true}); if (res.open) go(res.open[0], res.open[1]);
+  } catch (e) {
+    if (!S.sheet) return;
+    err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = label; err.scrollIntoView({block: 'nearest'});
+  }
+}
+const val = id => { const el = $('#' + id); return el ? el.value.trim() : ''; };
+const need = (v, msg) => { if (!v) throw new Error(msg); return v; };
+const bedOptions = (sel) => { const by = {}; D.beds.filter(b => b.ok).forEach(b => { (by[b.bay] = by[b.bay] || []).push(b); });
+  return Object.keys(by).sort().map(bay => '<optgroup label="' + esc(bayName(bay)) + '">' + by[bay].map(b => { const c = cohortsOn(b.id).find(x => LIVE.includes(x.stage)); return '<option value="' + esc(b.id) + '"' + (b.id === sel ? ' selected' : '') + '>' + esc(b.id) + (c ? ' (' + esc(c.crop) + ')' : ' (open)') + '</option>'; }).join('') + '</optgroup>').join(''); };
+const workerOptions = (sel, skip) => D.workers.filter(w => w.id.toLowerCase() !== String(skip || '').toLowerCase()).map(w => '<option value="' + esc(w.id) + '"' + (w.id === sel ? ' selected' : '') + '>' + esc(w.name) + '</option>').join('');
+const kv = rows => '<dl class="kv">' + rows.filter(Boolean).map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>';
+const checklist = items => items.map(i => '<div class="check' + (i.ok ? '' : ' miss') + '"><span class="t">' + esc(an(i.label)) + '</span><span class="tag ' + (i.ok ? 'ok' : 'warn') + '">' + (i.ok ? 'Verified' : 'Not done') + '</span></div>').join('');
+const cancelBtn = '<button class="btn" data-close>Cancel</button>';
+const gone = what => { toast(what + ' is no longer open. The list was refreshed.', true); refresh(); };
+
+const SHEETS = {
+  proposal(id) {
+    const p = D.proposals.find(x => x.id === id); if (!p) return gone('That proposal');
+    openSheet('Approve a bed', kv([['Crop', p.crop], ['Planned', fmtDay(p.date)], ['Suggested bed', p.rec || 'None']]) +
+      '<label for="pBed">Bed to use</label><select id="pBed">' + bedOptions(p.rec) + '</select><label for="pWhy">Reason, only if rejecting</label><textarea id="pWhy"></textarea>',
+      cancelBtn + '<button class="btn danger" data-do="reject">Reject</button><button class="btn primary" data-do="approve">Approve bed</button>', {
+        approve: async () => { const bed = need(val('pBed'), 'Choose a bed.'); await api('approveAssignment', {cohort: p.id, bed}); return {toast: 'Approved ' + bed + ' for ' + p.crop}; },
+        reject: async () => { const reason = need(val('pWhy'), 'Write a reason for rejecting.'); await api('rejectAssignment', {cohort: p.id, reason}); return {toast: 'Rejected the proposal for ' + p.crop}; }
+      });
+  },
+  verifyWork(id) {
+    // Search the same combined list the Verify tab shows: the server's gate steps PLUS other finished tasks nobody has verified yet.
+    // (Searching D.pendingWork alone made every non-gate task, such as Substrate Preparation, fail with "no longer open".)
+    const w = verifyData().work.find(x => x.id === id); if (!w) return gone('That work');
+    const phase = w.phase || (D.actByName[w.act] || {}).phase || '';
+    const post = /post/i.test(phase), cs = (post || w.extra) ? null : cohortsOn(w.bed).find(c => c.stage === 'PRE_PLANTING' && !c.ver);
+    openSheet('Verify completed work', kv([['Bed', w.bed], ['Activity', w.act], ['Done by', w.worker], ['Finished', w.end ? fmtStamp(w.end) : ''], ['Time spent', fmtMins(Number(w.min))], ['Quantity', w.qty]]) +
+      '<p class="hint">' + (tasksOn(w.bed).some(t => t.act === w.act) ? 'Other workers are still on this activity. Verifying this portion does not close their sessions; verify each of them when they finish. ' : '') + (w.extra ? 'This task is not a required gate step. Confirm it was done properly; your sign-off is recorded in the activity log.' : post ? 'Confirm this step was done properly. Verifying turnover later also signs off any step you leave open.' : 'Confirm the work was done properly and the bed is empty, cleared and checked.') + '</p><label for="wvNote">Note (optional)</label><textarea id="wvNote"></textarea>',
+      cancelBtn + (cs ? '<button class="btn" data-do="bed">Verify bed ready for ' + esc(cs.crop) + '</button>' : '') + '<button class="btn primary" data-do="ok">Verify work</button>', {
+        ok: async () => { await api('verifyWork', {id: w.id, note: val('wvNote')}); return {toast: w.act + ' on ' + w.bed + ' verified'}; },
+        bed: async () => ({open: ['verifyBed', cs.id]})
+      });
+  },
+  verifyBed(id) {
+    const c = D.cohorts.find(x => x.id === id); if (!c) return gone('That crop');
+    const needs = prepNeeds(c.bed), miss = needs.filter(n => !n.ok);
+    openSheet('Verify bed ready', kv([['Bed', c.bed], ['Crop', c.crop], ['Planned', fmtDay(c.dob)]]) + (needs.length ? '<h2 class="sec" style="font-size:20px">Required steps, any order</h2>' + checklist(needs) : '<p class="hint">No prep is marked as required.</p>') +
+      (miss.length ? '<div class="note">Prep is missing. Assign it, or write why you are verifying anyway.</div><label for="vWhy">Reason for verifying without all prep</label><textarea id="vWhy"></textarea>' : ''),
+      cancelBtn + (miss.length ? '<button class="btn" data-do="assign">Assign missing prep</button>' : '') + '<button class="btn primary" data-do="verify">Verify bed ready</button>', {
+        assign: async () => ({open: ['dispatch', c.bed + '::' + miss[0].act], toast: ''}),
+        verify: async () => { const reason = miss.length ? need(val('vWhy'), 'Write why you are verifying without all prep.') : ''; await api('verifyBedReady', {cohort: c.id, reason}); return {toast: c.bed + ' verified ready for ' + c.crop}; }
+      });
+  },
+  plant(id) {
+    const c = D.cohorts.find(x => x.id === id); if (!c) return gone('That crop');
+    if (!c.ver) return SHEETS.verifyBed(id);
+    openSheet('Record planting', kv([['Bed', c.bed], ['Crop', c.crop], ['Planned', fmtDay(c.dob)]]) + '<label for="plDate">' + esc(c.dl) + '</label><input id="plDate" type="date" value="' + today() + '" max="' + today() + '">',
+      cancelBtn + '<button class="btn primary" data-do="save">Record planting</button>', {
+        save: async () => { const date = need(val('plDate'), 'Enter the planting date.'); if (date > today()) throw new Error('The planting date cannot be in the future.'); await api('recordPlanting', {cohort: c.id, date}); return {toast: c.crop + ' planted on ' + c.bed}; }
+      });
+  },
+  verifyReady(id) {
+    const c = D.cohorts.find(x => x.id === id); if (!c) return gone('That crop');
+    if (c.stage === 'HARVEST_READY') return SHEETS.bed(c.bed);
+    const early = c.hs && dayDiff(c.hs, today()) > 0;
+    openSheet('Verify harvest ready', kv([['Bed', c.bed], ['Crop', c.crop], [c.dl, fmtDay(c.dob)], ['Harvest window', windowText(c)]]) +
+      (early ? '<div class="note">This is before the earliest harvest date. A written reason is required.</div>' : '') + '<label for="rWhy">' + (early ? 'Reason for harvesting early' : 'Notes, optional') + '</label><textarea id="rWhy"></textarea>',
+      cancelBtn + '<button class="btn danger" data-do="end">Terminate crop</button><button class="btn primary" data-do="ok">Verify ready</button>', {
+        end: async () => ({open: ['terminate', c.id]}),
+        ok: async () => { const reason = early ? need(val('rWhy'), 'Write why you are harvesting early.') : val('rWhy'); await api('verifyReady', {cohort: c.id, reason}); return {toast: c.crop + ' on ' + c.bed + ' is ready to harvest'}; }
+      });
+  },
+  harvestDone(id) {
+    const c = D.cohorts.find(x => x.id === id); if (!c) return gone('That crop');
+    const open = tasksOn(c.bed).filter(t => phaseOf(t.act) === 'Harvest');
+    openSheet('Mark harvest complete', kv([['Bed', c.bed], ['Crop', c.crop]]) + (open.length ? '<div class="note">' + plural(open.length, 'harvest task') + ' still open on this bed. Close it first so the quantity is recorded.</div>' : '') +
+      '<p class="hint">The bed moves to turnover. Workers can then clear and reset it.</p>', cancelBtn + '<button class="btn primary" data-do="ok">Mark harvest complete</button>', {
+        ok: async () => { await api('completeHarvest', {cohort: c.id}); return {toast: 'Harvest complete on ' + c.bed}; }
+      });
+  },
+  terminate(id) {
+    const c = D.cohorts.find(x => x.id === id); if (!c) return gone('That crop');
+    openSheet('Terminate crop', kv([['Bed', c.bed], ['Crop', c.crop]]) + '<div class="note">Use this when the crop failed or is being removed without a normal harvest.</div><label for="tWhy">Reason</label><textarea id="tWhy"></textarea>',
+      cancelBtn + '<button class="btn danger" data-do="ok">Terminate crop</button>', {
+        ok: async () => { const reason = need(val('tWhy'), 'Write a reason for terminating.'); await api('terminate', {cohort: c.id, reason}); return {toast: c.crop + ' terminated on ' + c.bed}; }
+      });
+  },
+  turnover(bed) {
+    const needs = turnoverNeeds(bed), cs = cohortsOn(bed).filter(c => c.stage === 'HARVEST_COMPLETE' || c.stage === 'TERMINATED');
+    if (!cs.length) return gone('That bed');
+    const miss = needs.filter(n => !n.ok), open = tasksOn(bed);
+    const rows = needs.map(n => '<div class="check' + (n.ok ? '' : ' miss') + '"><span class="t">' + esc(an(n.label)) + '</span><span class="tag ' + (n.ok ? 'ok' : 'warn') + '">' + (n.ok ? 'Verified' : 'Not done') + '</span></div>' +
+      (n.ok ? '' : '<div class="btns" style="margin:-2px 0 10px">' + (n.noDispatch ? '' : '<button class="btn sm" data-do="d:' + esc(n.key) + '">Assign</button>') + '<button class="btn sm" data-do="o:' + esc(n.key) + '">Mark done with a reason</button></div>')).join('');
+    const handlers = {verify: async () => { await api('verifyTurnover', {bed}); return {toast: bed + ' released for the next planting'}; }};
+    miss.forEach(n => { handlers['d:' + n.key] = async () => ({open: ['dispatch', bed + '::' + n.act]}); handlers['o:' + n.key] = async () => ({open: ['override', bed + '::' + n.act]}); });
+    openSheet('Turnover, ' + bed, kv([['Crop', cs.map(c => c.crop).join(', ')], ['Status', cs.map(c => STAGE_TEXT[c.stage]).join(', ')]]) + rows +
+      (open.length ? '<div class="note">' + plural(open.length, 'task') + ' still open on this bed.</div>' : '') +
+      '<p class="hint">Verifying releases the crop and closes this cycle\'s completed tasks, so the bed is ready for its next planting.</p>',
+      cancelBtn + '<button class="btn primary" data-do="verify"' + (miss.length ? ' disabled' : '') + '>Verify turnover</button>', handlers);
+  },
+  override(arg) {
+    const [bed, act] = String(arg).split('::');
+    openSheet('Mark done with a reason', kv([['Bed', bed], ['Step to override', an(act)]]) + '<div class="note">This logs the step as a manager override. Use it only when the work was done and not recorded, or does not apply.</div><label for="oWhy">Reason</label><textarea id="oWhy"></textarea>',
+      cancelBtn + '<button class="btn primary" data-do="ok">Mark done</button>', {
+        ok: async () => { const reason = need(val('oWhy'), 'Write a reason.'); await api('override', {bed, act, reason}); return {toast: act + ' marked done on ' + bed, open: ['turnover', bed]}; }
+      });
+  },
+  dispatch(arg) {
+    const [bed0, act0] = String(arg || '').split('::');
+    const by = {}; D.activities.forEach(a => { (by[a.group] = by[a.group] || []).push(a); });
+    const actOpts = Object.keys(by).map(gr => '<optgroup label="' + esc(gr) + '">' + by[gr].map(a => '<option value="' + esc(a.name) + '"' + (a.name === act0 ? ' selected' : '') + '>' + esc((a.id ? a.id + ' - ' : '') + a.name) + '</option>').join('') + '</optgroup>').join('');
+    // Beds grouped by bay, each with a tick box. One worker can be given several beds in different bays.
+    const bedPicks = first => {
+      const byBay = {}; D.beds.filter(b => b.ok).forEach(b => { (byBay[b.bay] = byBay[b.bay] || []).push(b); });
+      return Object.keys(byBay).sort().map(bay => '<div class="baygrp">' + esc(bayName(bay)) + '</div>' + byBay[bay].map(b => {
+        const c = cohortsOn(b.id).find(x => LIVE.includes(x.stage));
+        return '<label class="bedpick"><input type="checkbox" name="dBed" value="' + esc(b.id) + '"' + (b.id === first ? ' checked' : '') + '><span>' + esc(b.id) + (c ? ' · ' + esc(c.crop) : ' · open') + '</span></label>';
+      }).join('')).join('');
+    };
+    const selectedBeds = () => [...document.querySelectorAll('input[name="dBed"]:checked')].map(e => e.value);
+    openSheet('Assign a task',
+      '<div style="font-weight:700;margin:14px 0 2px">Beds</div><p class="hint">Tick every bed this worker should work on. Beds can be in different bays.</p>' +
+      '<div id="dBeds">' + bedPicks(bed0) + '</div><div id="dCount" class="hint"></div>' +
+      '<label for="dAct">Activity</label><select id="dAct">' + actOpts + '</select><div id="dHint"></div>' +
+      '<label for="dW">Worker</label><select id="dW">' + workerOptions() + '</select><label for="dDate">Date</label><input id="dDate" type="date" value="' + today() + '"><label for="dNote">Note for the worker, optional</label><textarea id="dNote"></textarea>' +
+      '<div id="dResults"></div>',
+      cancelBtn + '<button class="btn primary" data-do="ok">Assign task</button>', {
+        ok: async () => {
+          const beds = selectedBeds();
+          if (!beds.length) throw new Error('Tick at least one bed.');
+          const act = need(val('dAct'), 'Choose an activity.'), w = need(val('dW'), 'Choose a worker.');
+          const date = val('dDate') || today(), note = val('dNote');
+          // One dispatch per bed; each bed keeps its own checks (stage, bay, prerequisites).
+          const done = [], failed = [];
+          for (const bed of beds) {
+            try { await api('dispatch', {bed, act, w, date, note}); done.push(bed); }
+            catch (e) { if (!S.token) throw new Error('Your session ended. Sign in again.'); failed.push({bed, why: e.message}); }
+          }
+          if (done.length) await refresh({sync: true});
+          if (!failed.length) return {toast: act + ' assigned to ' + wname(w) + ' on ' + plural(done.length, 'bed')};
+          // Partial: untick the beds that were assigned, keep the rest ticked, and say why each one was not.
+          done.forEach(bed => { const el = document.querySelector('input[name="dBed"][value="' + bed + '"]'); if (el) el.checked = false; });
+          $('#dCount').textContent = plural(selectedBeds().length, 'bed') + ' selected';
+          $('#dResults').innerHTML = '<div class="banner bad" role="alert">' + (done.length ? esc(plural(done.length, 'bed')) + ' assigned. ' : '') + esc(plural(failed.length, 'bed')) + ' not assigned:<ul>' +
+            failed.map(f => '<li><b>' + esc(f.bed) + '</b>: ' + esc(f.why) + '</li>').join('') + '</ul>Fix the problem or leave them ticked, then assign again.</div>';
+          return {keep: true};
+        }
+      }, () => {
+        const hint = () => {
+          const a = D.actByName[val('dAct')], ph = a ? a.phase : '', beds = selectedBeds(), m = [];
+          beds.forEach(bed => {
+            const live = cohortsOn(bed).find(c => LIVE.includes(c.stage));
+            if (ph === 'Planting' && !(live && live.stage === 'PRE_PLANTING' && live.ver)) m.push(bed + ': planting needs a crop here with the bed verified ready.');
+            if (ph === 'Harvest' && !(live && live.stage === 'HARVEST_READY')) m.push(bed + ': harvest needs the crop verified mature first.');
+          });
+          $('#dHint').innerHTML = m.length ? '<div class="note">' + m.map(esc).join('<br>') + '</div>' : '';
+          $('#dCount').textContent = plural(beds.length, 'bed') + ' selected';
+        };
+        document.querySelectorAll('input[name="dBed"]').forEach(e => e.addEventListener('change', hint));
+        $('#dAct').addEventListener('change', hint); hint();
+      });
+  },
+  task(sid) {
+    const t = D.tasks.find(x => x.sid === sid); if (!t) return gone('That task');
+    const m = minsNow(t);
+    openSheet(t.bed, kv([['Activity', t.act], ['Worker', wname(t.w)], ['Status', {active: 'Working', paused: 'Paused', wait: 'Not started'}[t.kind]], m !== '' ? ['Time worked', fmtMins(m)] : null, t.pr ? ['Paused for', t.pr] : null, ['Assigned', fmtDay(t.date)], ['Session', t.sid]]),
+      '<button class="btn" data-do="re">Reassign</button><button class="btn" data-do="next">Assign another task here</button><button class="btn primary" data-do="close">Close task</button>', {
+        re: async () => ({open: ['reassign', sid]}), next: async () => ({open: ['dispatch', t.bed + '::']}), close: async () => ({open: ['closeTask', sid]})
+      });
+  },
+  reassign(sid) {
+    const t = D.tasks.find(x => x.sid === sid); if (!t) return gone('That task');
+    openSheet('Reassign task', kv([['Bed', t.bed], ['Activity', t.act], ['Now with', wname(t.w)]]) + '<label for="rW">Move to</label><select id="rW">' + workerOptions('', t.w) + '</select><label for="rNote">Note, optional</label><textarea id="rNote"></textarea>',
+      cancelBtn + '<button class="btn primary" data-do="ok">Reassign</button>', {
+        ok: async () => { const to = need(val('rW'), 'Choose a worker.'), note = val('rNote'); await api('reassignTask', {sid, to, note});
+          S.reassigned[sid] = {from: t.w, to}; S.reassignLog.unshift({sid, bed: t.bed, act: t.act, from: t.w, to, note, at: Date.now(), by: S.user.name}); return {toast: 'Reassigned to ' + wname(to)}; }
+      });
+  },
+  closeTask(sid) {
+    const t = D.tasks.find(x => x.sid === sid); if (!t) return gone('That task');
+    const a = D.actByName[t.act], needQty = a && a.cnt;
+    openSheet('Close task', kv([['Bed', t.bed], ['Activity', t.act], ['Worker', wname(t.w)]]) + (needQty ? '<label for="cQty">Quantity done (' + esc(a.unit || 'count') + ')</label><input id="cQty" type="number" inputmode="decimal" min="0" step="any">' : '') +
+      '<label for="cNote">Note, optional</label><textarea id="cNote"></textarea><label class="tick"><input type="checkbox" id="cNext">Assign the next task on this bed after closing</label>',
+      cancelBtn + '<button class="btn primary" data-do="ok">Close task</button>', {
+        ok: async () => { const qty = needQty ? need(val('cQty'), 'Enter the quantity for this activity.') : ''; await api('closeTask', {sid, quantity: qty, note: val('cNote')});
+          return {toast: t.act + ' closed on ' + t.bed, open: $('#cNext').checked ? ['dispatch', t.bed + '::'] : null}; }
+      });
+  },
+  scout(id) {
+    const s = S.sync && S.sync.scouts.find(x => x.id === id); if (!s) return gone('That finding');
+    openSheet('Finding on ' + s.bed, kv([['Severity', sevLabel(s.sev)], ['Type', s.domains.join(', ') || 'None'], ['Reported by', wname(s.workerId)], ['When', s.at ? new Date(s.at).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : '']]) + (s.note ? '<p class="act" style="font-weight:400">' + esc(s.note) + '</p>' : ''),
+      cancelBtn + '<button class="btn" data-do="bed">Open bed</button><button class="btn primary" data-do="task">Assign follow-up</button>', {
+        bed: async () => ({open: ['bed', s.bed]}), task: async () => ({open: ['dispatch', s.bed + '::']})
+      });
+  },
+  bed(bed) {
+    const b = D.bedMap[bed]; if (!b) return toast('No bed matches ' + bed, true);
+    const cs = cohortsOn(bed), tk = tasksOn(bed), handlers = {assign: async () => ({open: ['dispatch', bed + '::']})}; let body = kv([['Bay', bayName(b.bay)], ['Length', b.len ? b.len + ' ft' : '']]);
+    if (!b.ok) { body += '<div class="note">This bed is not verified for use. Workers cannot start tasks here until you verify it.</div>'; handlers.verifyBed = async () => { await api('verifyBed', {bed}); return {toast: bed + ' verified for use'}; }; }
+    if (!cs.length) body += '<div class="empty">No crop on this bed.</div>';
+    cs.forEach((c, i) => {
+      const acts = [];
+      if (c.stage === 'PRE_PLANTING') acts.push(c.ver ? ['Record planting', 'plant'] : ['Verify bed ready', 'verifyBed']);
+      if (c.stage === 'GROWING') acts.push(['Verify harvest ready', 'verifyReady'], ['Terminate crop', 'terminate']);
+      if (c.stage === 'HARVEST_READY') acts.push(['Assign harvest', 'harvestCrew'], ['Mark harvest complete', 'harvestDone'], ['Terminate crop', 'terminate']);
+      if (c.stage === 'HARVEST_COMPLETE' || c.stage === 'TERMINATED') acts.push(['Turnover checklist', 'turnover']);
+      body += '<article class="row ' + (c.stage === 'HARVEST_READY' ? 'active' : 'routine') + '"><div class="rowtop"><div class="act" style="margin:0">' + esc(c.crop) + '</div><span class="tag wait">' + STAGE_TEXT[c.stage] + '</span></div>' +
+        (c.stage === 'GROWING' || c.stage === 'HARVEST_READY' ? '<div class="sub">' + esc(windowText(c)) + '</div>' : '') + '<div class="sub">' + esc(c.dl) + ' ' + esc(fmtDay(c.dob)) + '</div><div class="btns">' +
+        acts.map(([l, k]) => '<button class="btn sm" data-do="c' + i + k + '">' + esc(l) + '</button>').join('') + '</div></article>';
+      acts.forEach(([l, k]) => { handlers['c' + i + k] = async () => k === 'turnover' ? {open: ['turnover', bed]} : k === 'harvestCrew' ? {open: ['dispatch', bed + '::' + ((harvestActFor(bed) || {}).name || '')]} : {open: [k, c.id]}; });
+    });
+    if (tk.length) body += '<h2 class="sec" style="font-size:20px">Open tasks</h2>' + tk.map(t => '<div class="check"><span class="t">' + esc(t.act) + '<br><small>' + esc(wname(t.w)) + '</small></span><button class="btn sm" data-do="t' + esc(t.sid) + '">Manage</button></div>').join('');
+    tk.forEach(t => { handlers['t' + t.sid] = async () => ({open: ['task', t.sid]}); });
+    openSheet(bed, body, cancelBtn + (b.ok ? '' : '<button class="btn" data-do="verifyBed">Verify bed for use</button>') + '<button class="btn primary" data-do="assign">Assign task</button>', handlers);
+  }
+};
+function go(name, arg) { if (SHEETS[name]) SHEETS[name](arg); }
+
+/* ---------- bed lookup and QR scan ---------- */
+function resolveBed(text) {
+  const raw = String(text || '').trim().toUpperCase(); if (!raw) return null;
+  const ids = D.beds.map(b => b.id).sort((a, b) => b.length - a.length);
+  const exact = ids.find(id => id.toUpperCase() === raw); if (exact) return exact;
+  const inside = ids.find(id => raw.includes(id.toUpperCase())); if (inside) return inside;
+  const compact = raw.replace(/[^A-Z0-9]/g, '');
+  return ids.find(id => id.toUpperCase().replace(/[^A-Z0-9]/g, '') === compact) || null;
+}
+let scanStream = null, scanning = false;
+async function startScan() {
+  if (!('BarcodeDetector' in window)) return toast('This browser cannot scan QR codes. Type the bed ID instead.', true);
+  let det; try { det = new BarcodeDetector({formats: ['qr_code']}); } catch (e) { return toast('This browser cannot scan QR codes. Type the bed ID instead.', true); }
+  try { scanStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false}); }
+  catch (e) { return toast('Camera access was blocked. Allow the camera for this page, or type the bed ID.', true); }
+  const v = $('#scanVideo'); v.srcObject = scanStream; $('#scan').hidden = false; $('#scanMsg').textContent = 'Point the camera at the bed QR code.';
+  try { await v.play(); } catch (e) {}
+  scanning = true;
+  const loop = async () => {
+    if (!scanning) return;
+    try {
+      const codes = await det.detect(v);
+      if (codes.length) {
+        const bed = resolveBed(codes[0].rawValue);
+        if (bed) { stopScan(); S.lookup = bed; go('bed', bed); return; }
+        $('#scanMsg').textContent = 'That code is not a bed in this greenhouse. Try another.';
+      }
+    } catch (e) {}
+    setTimeout(loop, 250);
+  };
+  loop();
+}
+function stopScan() { scanning = false; if (scanStream) scanStream.getTracks().forEach(t => t.stop()); scanStream = null; $('#scan').hidden = true; }
+$('#scanStop').addEventListener('click', stopScan);
+
+/* ---------- global events ---------- */
+document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('water')) S.waterOpen = e.target.open; }, true);
+document.addEventListener('click', e => {
+  const t = e.target;
+  const close = t.closest('[data-close]'); if (close) { closeSheet(); return; }
+  const doBtn = t.closest('[data-do]'); if (doBtn && S.sheet) { runDo(doBtn); return; }
+  if (t.closest('summary')) return;
+  const tt = t.closest('[data-tt]'); if (tt) { S.todayTab = tt.dataset.tt; render(); window.scrollTo(0, 0); return; }
+  const vsel = t.closest('[data-vsel]'); if (vsel) { const k = vsel.dataset.vsel; if (S.vsel.has(k)) S.vsel.delete(k); else S.vsel.add(k); render(); return; }
+  const vall = t.closest('[data-vall]'); if (vall) { const ids = verifyData().work.map(w => w.id); S.vsel = S.vsel.size === ids.length ? new Set() : new Set(ids); render(); return; }
+  const vap = t.closest('[data-vapply],[data-vapplyall]'); if (vap) { bulkVerify(vap.hasAttribute('data-vapplyall') ? 'all' : 'selected'); return; }
+  const goEl = t.closest('[data-go]'); if (goEl) { go(goEl.dataset.go, goEl.dataset.arg); return; }
+  const tab = t.closest('[data-tab]'); if (tab) { S.tab = tab.dataset.tab; if (tab.dataset.logview) S.logView = tab.dataset.logview; render(); window.scrollTo(0, 0); if (needSync() && Date.now() - S.syncAt > 20000) refresh({sync: true}); if (S.tab === 'today' || S.tab === 'board') loadWater(); return; }
+  const f = t.closest('[data-filter]'); if (f) { S.boardFilter = f.dataset.filter; render(); return; }
+  const sd = t.closest('[data-scoutdom]'); if (sd) { S.scoutDomain = sd.dataset.scoutdom; render(); return; }
+  const ss = t.closest('[data-scoutsev]'); if (ss) { S.scoutSev = Number(ss.dataset.scoutsev); render(); return; }
+  const lv = t.closest('[data-logview]'); if (lv) { S.logView = lv.dataset.logview; render(); return; }
+  const tg = t.closest('[data-toggle]'); if (tg) { if (tg.dataset.toggle === 'routine') S.showAllRoutine = !S.showAllRoutine; else S.showAllGrowing = !S.showAllGrowing; render(); return; }
+  const act = t.closest('[data-act]');
+  if (act) { const a = act.dataset.act; if (a === 'refresh') refresh({sync: true}); else if (a === 'logout') logout(); else if (a === 'scan') startScan(); else if (a === 'water') openWaterSheet(); else if (a === 'wsumretry') loadWater(true); }
+});
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'scoutBed') { S.scoutBed = e.target.value; render(); }
+  else if (id === 'logWorker') { S.logWorker = e.target.value; render(); }
+  else if (id === 'logBed') { S.logBed = e.target.value; render(); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'lookup') S.lookup = e.target.value; });
+document.addEventListener('submit', e => {
+  if (e.target.id === 'findForm') {
+    e.preventDefault(); const bed = resolveBed(val('lookup'));
+    if (bed) go('bed', bed); else toast(val('lookup') ? 'No bed matches "' + val('lookup') + '".' : 'Type a bed ID first.', true);
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#scan').hidden) stopScan(); else if (S.sheet) closeSheet(); } });
+
+/* ====================================================================================
+   Demo backend: mirrors the shapes and rules of Code_GH.gs so the whole app can be tried
+   without a connection. Used only when WEB_APP_URL is empty.
+   ==================================================================================== */
+let MOCK = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function mockInit() {
+  const dd = n => { const x = new Date(); x.setDate(x.getDate() + n); return ymd(x); };
+  const mins = n => Date.now() - n * 60000;
+  const bays = [['GH-1', 'Greenhouse Bay 1 Cold Climate Zone', 'R', 5], ['GH-2', 'Greenhouse Bay 2 Temperate Commercial Canopy', 'B', 8], ['GH-3', 'Greenhouse Bay 3 Indigenous Specialty Canopy', 'B', 8], ['GH-4', 'Greenhouse Bay 4 Tropical High-Wire House', 'G', 5]];
+  const beds = []; bays.forEach(([id, , l, n]) => { for (let i = 1; i <= n; i++) beds.push({id: id + '-' + l + pad(i), bay: id, len: 288, ok: true}); });
+  beds.find(b => b.id === 'GH-3-B08').ok = false;
+  const A = (id, name, group, phase, req, cnt, unit) => ({id, name, group, phase, req, cnt, unit});
+  const acts = [
+    A('Act-Pre-Planting-1', 'Pull Plastic & Drip', 'Bed Preparation', 'Pre-Planting', 'No', 'No', ''), A('Act-Pre-Planting-4', 'Pre-Plant Flush & Sanitization', 'Pre-Planting & Planting', 'Pre-Planting', 'Yes', 'Yes', 'bed'),
+    A('Act-Planting-1', 'Direct In-Ground Sowing (Bay 1)', 'Pre-Planting & Planting', 'Planting', 'No', 'Yes', 'ft'), A('Act-Planting-2', 'Rolling Bench Plug Planting (Bays 2 & 3)', 'Pre-Planting & Planting', 'Planting', 'No', 'Yes', 'tray'),
+    A('Act-Planting-3', 'High-Wire Gutter Block Dropping (Bay 4)', 'Pre-Planting & Planting', 'Planting', 'No', 'Yes', 'plant'), A('Act-Maintenance-2', 'High-Wire Vine Trellising', 'Crop Maintenance', 'Maintenance', 'No', 'No', ''),
+    A('Act-Maintenance-4', 'In-Ground Row Hand-Weeding (Bay 1)', 'Crop Maintenance', 'Maintenance', 'No', 'No', ''), A('Act-IPM-Calibration-1', 'Biological Control Release', 'IPM & Calibration', 'IPM & Calibration', 'No', 'Yes', 'each'),
+    A('Act-IPM-Calibration-2', 'Sticky Card Auditing', 'IPM & Calibration', 'IPM & Calibration', 'No', 'Yes', 'card'), A('Act-IPM-Calibration-4', 'Drip Line Purging', 'IPM & Calibration', 'IPM & Calibration', 'No', 'No', ''),
+    A('Act-Harvest-1', 'Leafy Green Clear-Cutting (Bays 2 & 3)', 'Harvest & Post-Harvest', 'Harvest', 'Yes', 'Yes', 'tote'), A('Act-Harvest-2', 'High-Wire Hand-Picking (Bay 4)', 'Harvest & Post-Harvest', 'Harvest', 'Yes', 'Yes', 'crate'),
+    A('Act-Harvest-3', 'Root Crop Extraction (Bay 1)', 'Harvest & Post-Harvest', 'Harvest', 'Yes', 'Yes', 'tote'), A('Act-Post-Harvest-1', 'Field Heat Removal (Cold Chain Staging)', 'Harvest & Post-Harvest', 'Post-Harvest', 'Yes', 'Yes', 'tote'),
+    A('Act-Post-Harvest-2', 'Crop Debris Clearing & Reset', 'Harvest & Post-Harvest', 'Post-Harvest', 'Yes', 'No', '')];
+  const C = (id, crop, bed, status, ver, dl, dob, hs, he) => ({id, crop, bed, status, ver, dl, dob, hs, he});
+  const cohorts = [
+    C('MCH-GH-2026-W03', 'Mchicha-GH', 'GH-2-B01', 'GROWING', true, 'Seeding date', dd(-26), dd(-2), dd(10)),
+    C('SUK-GH-2026-W02', 'Sukuma Wiki-GH', 'GH-2-B02', 'HARVEST_READY', true, 'Transplant date', dd(-41), dd(-6), dd(8)),
+    C('CHD-GH-2026-W01', 'Swiss Chard-GH', 'GH-2-B03', 'GROWING', true, 'Transplant date', dd(-30), dd(2), dd(16)),
+    C('CAR-GH-2026-W01', 'Carrots-GH', 'GH-1-R02', 'GROWING', true, 'Seeding date', dd(-40), dd(21), dd(35)),
+    C('BET-GH-2026-W01', 'Beets-GH', 'GH-1-R03', 'GROWING', true, 'Seeding date', dd(-18), dd(30), dd(44)),
+    C('TOM-GH-2026-W01', 'Tomatoes-GH', 'GH-4-G03', 'GROWING', true, 'Transplant date', dd(-35), dd(12), dd(40)),
+    C('UGW-GH-2026-W01', 'Ugwu-GH', 'GH-3-B01', 'HARVEST_COMPLETE', true, 'Transplant date', dd(-60), dd(-20), dd(-4)),
+    C('ONI-GH-2026-W01', 'Onions-GH', 'GH-1-R05', 'TERMINATED', true, 'Seeding date', dd(-50), dd(40), dd(55)),
+    C('SPD-GH-2026-W01', 'Spider Plant-GH', 'GH-3-B02', 'PLANNED', false, 'Seeding date', dd(1), '', ''),
+    C('MUS-GH-2026-W02', 'Mustard Greens-GH', 'GH-3-B03', 'PLANNED', true, 'Seeding date', dd(0), '', '')];
+  const T = (sid, bed, act, w, st, date, startMin, pr) => ({sid, bed, act, w, st, date, startAt: startMin == null ? null : mins(startMin), frozen: st === 'PAUSED' ? 35 : null, pr: pr || ''});
+  const L = (bed, act, worker, ago, min, qty, flag) => ({bedId: bed, act, worker, end: mins(ago), min, qty, flag: !!flag});
+  const Sc = (id, wk, bed, domains, sev, note, ago) => ({id, workerId: wk, bedId: bed, domains, sev, note, at: mins(ago)});
+  MOCK = {
+    seq: 17, beds, bays, acts, cohorts,
+    proposals: [{id: 'CPL-GH-2026-W02', crop: 'Cowpea Leaves-GH', rec: 'GH-3-B04', date: dd(3)}, {id: 'BTL-GH-2026-W01', crop: 'Bitter Leaf-GH', rec: 'GH-3-B05', date: dd(6)}],
+    tasks: [T('SESS-000012', 'GH-2-B02', 'Leafy Green Clear-Cutting (Bays 2 & 3)', 'lisa', 'ACTIVE', dd(0), 52), T('SESS-000013', 'GH-4-G03', 'High-Wire Vine Trellising', 'james', 'PAUSED', dd(0), 95, 'Lift battery is low'),
+      T('SESS-000014', 'GH-1-R02', 'In-Ground Row Hand-Weeding (Bay 1)', 'jon', 'ASSIGNED', dd(0)), T('SESS-000015', 'GH-3-B02', 'Pre-Plant Flush & Sanitization', 'linda', 'ASSIGNED', dd(-1)),
+      T('SESS-000016', 'GH-1-R01', 'Drip Line Purging', 'lisa', 'ACTIVE', dd(0), 15)],
+    done: {'GH-3-B01': ['Leafy Green Clear-Cutting (Bays 2 & 3)', 'Field Heat Removal (Cold Chain Staging)'], 'GH-3-B03': ['Pre-Plant Flush & Sanitization'], 'GH-1-R05': []},
+    workers: [{id: 'lisa', name: 'Lisa Griffin'}, {id: 'james', name: 'James Clay'}, {id: 'jon', name: 'Jon Creem'}, {id: 'linda', name: 'Linda May'}, {id: 'jessica', name: 'Jessica Luka'}],
+    log: [L('GH-2-B02', 'Leafy Green Clear-Cutting (Bays 2 & 3)', 'Lisa Griffin', 300, 74, '18 tote', true), L('GH-4-G01', 'Sticky Card Auditing', 'James Clay', 380, 41, '12 card'), L('GH-3-B01', 'Field Heat Removal (Cold Chain Staging)', 'Jessica Luka', 1500, 33, '9 tote'),
+      L('GH-3-B01', 'Leafy Green Clear-Cutting (Bays 2 & 3)', 'Jon Creem', 1560, 96, '14 tote'), L('GH-1-R04', 'Drip Line Purging', 'Linda May', 1700, 25, ''), L('GH-4-G03', 'High-Wire Vine Trellising', 'James Clay', 2900, 120, '')],
+    scouts: [Sc('SCT-0001', 'lisa', 'GH-4-G03', ['Pest pressure'], 3, 'Whitefly on the lower leaves, about every third plant.', 140), Sc('SCT-0002', 'jon', 'GH-2-B01', ['Disease', 'Plant condition'], 4, 'Leaf spotting spreading from the aisle end.', 420),
+      Sc('SCT-0003', 'linda', 'GH-1-R02', ['Soil moisture'], 2, 'Dry at the south end of the row.', 1500), Sc('SCT-0004', 'james', 'GH-2-B03', ['Plant condition'], 1, 'Slight yellowing on two plants.', 2000), Sc('SCT-0005', 'jessica', 'GH-4-G03', ['Pest pressure', 'Disease'], 2, 'Sticky cards show thrips rising.', 3000)]
+  };
+}
+function mockCoh(id) { const c = MOCK.cohorts.find(x => x.id === id); if (!c) throw new Error('COHORT_PRODUCTION: ' + id + ' not found'); return c; }
+function mockLog(bed, act, worker, qty) { MOCK.log.push({id: 'LOG-' + (MOCK.log.length + 1000), ver: false, bedId: bed, act, worker, end: Date.now(), min: 20, qty, flag: false}); MOCK.done[bed] = (MOCK.done[bed] || []).concat([act]); }
+async function mockApi(action, p) {
+  await sleep(220);
+  if (!MOCK) mockInit();
+  const M = MOCK, t = today(), copy = o => JSON.parse(JSON.stringify(o));
+  if (!M.seeded) { M.seeded = true; M.log.unshift({id: 'LOG-900', ver: false, bedId: 'GH-1-R01', act: 'Pre-Plant Flush & Sanitization', worker: 'Jessica Luka', end: Date.now() - 36e5, min: 19, qty: '1 bed', flag: false}); }
+  const MAP = {PLANNED: 'PRE_PLANTING', RESERVED: 'PRE_PLANTING', PRE_PLANTING: 'PRE_PLANTING', GROWING: 'GROWING', HARVEST_READY: 'HARVEST_READY', HARVEST_COMPLETE: 'HARVEST_COMPLETE', TERMINATED: 'TERMINATED'};
+  const nameOf = id => (M.workers.find(w => w.id === id) || {}).name || id;
+  if (action === 'users') return {users: [{id: 'usr-manager1', name: 'Chris Kenny', role: 'Manager'}, {id: 'usr-founder1', name: 'Kisanga', role: 'Founder'}]};
+  if (action === 'login') {
+    const u = {'usr-manager1': ['Chris Kenny', 'Manager'], 'usr-founder1': ['Kisanga', 'Founder']}[String(p.user).toLowerCase()];
+    if (!u || String(p.pin) !== '1234') throw new Error('Wrong PIN, or this user cannot log in');
+    return {token: 'demo-token', user: {id: String(p.user).toLowerCase(), name: u[0], role: u[1]}};
+  }
+  if (!p.token) throw new Error('Session expired');
+  if (action === 'wLogout') return {};
+  if (action === 'load') {
+    const tasks = M.tasks.map(k => ({sid: k.sid, bed: k.bed, act: k.act, w: k.w, date: k.date, st: k.st, mins: k.startAt ? (k.st === 'PAUSED' ? k.frozen : Math.floor((Date.now() - k.startAt) / 60000)) : '', pr: k.st === 'PAUSED' ? k.pr : ''}));
+    return copy({beds: M.beds, bays: M.bays.map(b => [b[0], b[1]]), activities: M.acts, workers: M.workers, done: M.done, history: [], pendingWork: M.log.filter(l => !l.ver && M.acts.some(a => a.name === l.act && a.req === 'Yes' && /pre-?planting|post-?harvest/i.test(a.phase))).map(l => ({phase: (M.acts.find(a => a.name === l.act) || {}).phase, id: l.id, bed: l.bedId, act: l.act, worker: l.worker, end: l.end, min: l.min, qty: l.qty})), tasks, swaps: M.swaps || [], proposals: M.proposals,
+      cohorts: M.cohorts.filter(c => MAP[c.status] && c.bed).map(c => ({id: c.id, crop: c.crop, bed: c.bed, stage: MAP[c.status], ver: c.ver, dl: c.dl, dob: c.dob, hs: c.hs, he: c.he}))});
+  }
+  if (action === 'wSync') return copy({log: M.log, scouts: M.scouts, sessions: [], issues: []});
+  const phase = name => (M.acts.find(a => a.name === name) || {}).phase;
+  switch (action) {
+    case 'approveAssignment': { const pr = M.proposals.find(x => x.id === p.cohort); if (!pr) throw new Error('BED_ASSIGNMENT: ' + p.cohort + ' not found');
+      M.proposals = M.proposals.filter(x => x !== pr); M.cohorts.push({id: pr.id, crop: pr.crop, bed: p.bed, status: 'PLANNED', ver: false, dl: 'Seeding date', dob: pr.date, hs: '', he: ''}); return {}; }
+    case 'rejectAssignment': M.proposals = M.proposals.filter(x => x.id !== p.cohort); return {};
+    case 'verifyBedReady': { const c = mockCoh(p.cohort); if (!['PLANNED', 'RESERVED', 'PRE_PLANTING'].includes(c.status)) throw new Error('This cohort is not waiting to be planted'); c.ver = true; return {}; }
+    case 'recordPlanting': { const c = mockCoh(p.cohort); if (!c.ver) throw new Error('A manager must verify the bed is ready before planting'); if (String(p.date) > t) throw new Error('Planting date cannot be in the future'); c.dob = p.date; c.status = 'GROWING'; c.hs = ymd(new Date(Date.now() + 21 * 86400000)); c.he = ymd(new Date(Date.now() + 35 * 86400000)); return {}; }
+    case 'verifyReady': { const c = mockCoh(p.cohort); if (c.status !== 'GROWING') throw new Error('Only a growing cohort can be verified for harvest');
+      if (c.hs && t < c.hs && !String(p.reason || '').trim()) throw new Error('Not yet at the earliest harvest date (' + c.hs + '). A written reason is required.'); c.status = 'HARVEST_READY'; return {}; }
+    case 'completeHarvest': mockCoh(p.cohort).status = 'HARVEST_COMPLETE'; return {};
+    case 'terminate': mockCoh(p.cohort).status = 'TERMINATED'; return {};
+    case 'verifyWork': { const l = M.log.find(x => x.id === p.id); if (!l || l.ver) throw new Error('That work is already verified, or was not found'); l.ver = true; return {}; }
+    case 'verifyTurnover': M.cohorts = M.cohorts.filter(c => !(c.bed === p.bed && ['HARVEST_COMPLETE', 'TERMINATED'].includes(c.status))); M.done[p.bed] = []; return {};
+    case 'verifyBed': M.beds.find(b => b.id === p.bed).ok = true; return {};
+    case 'dispatch': {
+      const live = M.cohorts.find(c => c.bed === p.bed && ['GROWING', 'HARVEST_READY', 'PLANNED', 'RESERVED', 'PRE_PLANTING'].includes(c.status)), ph = phase(p.act), ls = live ? live.status : '';
+      if (ph === 'Planting' && !(live && live.ver && ['PLANNED', 'RESERVED', 'PRE_PLANTING'].includes(ls))) throw new Error('Planting needs a cohort on this bed with the bed verified ready by a manager');
+      if (ph === 'Harvest' && ls !== 'HARVEST_READY') throw new Error('Harvest needs the crop verified mature by a manager');
+      const sid = 'SESS-' + String(++M.seq).padStart(6, '0'); M.tasks.push({sid, bed: p.bed, act: p.act, w: p.w, st: 'ASSIGNED', date: p.date || t, startAt: null, pr: ''}); return {sid}; }
+    case 'override': if (!String(p.reason || '').trim()) throw new Error('A written reason is required'); mockLog(p.bed, p.act, S.user ? S.user.name : 'Manager', ''); M.log[M.log.length - 1].ver = true; return {};
+    case 'closeTask': { const k = M.tasks.find(x => x.sid === p.sid); if (!k) throw new Error('FIELD_LIVE_SESSION: ' + p.sid + ' not found'); const a = M.acts.find(x => x.name === k.act);
+      if (a && a.cnt === 'Yes' && (p.quantity === '' || p.quantity == null || isNaN(Number(p.quantity)))) throw new Error('Enter the quantity for this activity');
+      M.tasks = M.tasks.filter(x => x !== k); mockLog(k.bed, k.act, nameOf(k.w), a && a.cnt === 'Yes' ? p.quantity + ' ' + a.unit : ''); return {}; }
+    case 'reassignTask': { const k = M.tasks.find(x => x.sid === p.sid); if (!k) throw new Error('FIELD_LIVE_SESSION: ' + p.sid + ' not found'); if (!M.swaps) M.swaps = []; M.swaps.push({id: 'RA-' + (M.swaps.length + 1), sid: k.sid, bed: k.bed, act: k.act, from: k.w, to: p.to, by: nameOf(S.user.id), note: p.note || '', at: Date.now()}); k.w = p.to; return {}; }
+  }
+  throw new Error('Unknown action: ' + action);
+}
+
+/* ---------- start ---------- */
+(async function boot() {
+  render();
+  try { S.users = (await api('users')).users || []; render(); } catch (e) { /* the login form still works without the user list */ }
+})();
 </script>
-
+</body>
 </html>
