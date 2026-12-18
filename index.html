@@ -144,6 +144,18 @@ nav.strip button[aria-current=page]{background:#245430;color:#fff}
 .btn.start{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);width:100%;min-height:54px;font-size:17px}
 .btn.big{width:100%;min-height:56px;font-size:17px;background:#2b6a3d;color:#fff;border-color:#2b6a3d}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+/* ---- refresh spinner + work log filters ---- */
+.spin{width:15px;height:15px;border:2.5px solid currentColor;border-top-color:transparent;border-radius:50%;display:inline-block;vertical-align:-3px;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tag.info{background:#dbe7fb;color:#1a5fb4}
+.fbar{display:flex;flex-direction:column;gap:10px}
+.fbar .sel2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fbar select,.fbar input{min-height:48px}
+.logday{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
+.logday .d{font-weight:700}
+.logitem{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.logitem .hd2{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.logitem .dur{font-family:var(--f-mono);font-weight:700;font-size:17px;white-space:nowrap}
 </style>
 
 <div class="shell">
@@ -174,6 +186,9 @@ const ISSUE_CATS=['Equipment failure','Safety concern','Blocked bed','Irrigation
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bedBy=id=>D.beds.find(b=>b.id===id), actBy=id=>D.acts.find(a=>a.id===id);
+// Log entries (and bed history) only carry the activity's NAME, not its ID or description — look the full
+// activity record up in D.acts (synced from ACTIVITIES_REFERENCE) so we can show "ACT_018: Harvest" + description.
+const actByName=n=>{const k=String(n||'').trim().toLowerCase();return D.acts.find(a=>a.name.toLowerCase()===k)};
 const STAGE={PRE_PLANTING:'Planned',GROWING:'Growing',HARVEST_READY:'Ready to harvest',HARVEST_COMPLETE:'Harvest done'};
 const bayBy=id=>D.bays.find(b=>b.id===id);
 /* ---------- storage ----------
@@ -183,7 +198,8 @@ const bayBy=id=>D.bays.find(b=>b.id===id);
    "Keep me signed in on this device" also stores the sign-in in localStorage, so a closed tab reopens signed in. */
 const AUTH='ghw.auth', DKEY=id=>'ghw.v2.'+id;
 let S={user:null,token:null,sessions:[],cohorts:{},log:[],scouts:[],issues:[],fertLogs:[],handed:[],queue:[],ref:null,seeded:{}};
-let ui={tab:'today',bay:'GH-1',bed:null,q:'',scout:null,issue:null,online:navigator.onLine,remember:false,scan:null};
+let ui={tab:'today',bay:'GH-1',bed:null,q:'',scout:null,issue:null,online:navigator.onLine,remember:false,scan:null,
+ refreshing:false,logRange:'week',logAct:'',logBay:'',logBedQ:''};
 function readAuth(){
   try{localStorage.removeItem(AUTH)}catch(e){}   // older builds kept a shared sign-in here; a new tab must never inherit it
   try{const a=JSON.parse(sessionStorage.getItem(AUTH)||'null');if(a&&a.token&&a.user)return a}catch(e){}
@@ -242,6 +258,14 @@ function raHtml(s){
 }
 
 /* ---------- ui helpers ---------- */
+// One Refresh control, reused on every tab, so it's available everywhere in the app and always shows
+// whether a refresh is in flight.
+function refreshBtn(){return `<button class="btn line" data-a="refresh" ${ui.refreshing?'disabled':''}>${ui.refreshing?'<span class="spin"></span> Refreshing…':'Refresh'}</button>`}
+async function doRefresh(){
+  if(ui.refreshing)return;
+  ui.refreshing=true;render();
+  try{await pull()}finally{ui.refreshing=false;render()}
+}
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
 function openSheet(html){const s=$('#sheet');s.innerHTML='<div class="sheet" role="dialog" aria-modal="true">'+html+'</div>';s.hidden=false}
 function closeSheet(){stopScan();gate=null;$('#sheet').hidden=true;$('#sheet').innerHTML='';sh=null}
@@ -271,25 +295,83 @@ function sessionCard(s){const a=actBy(s.actId)||{name:'(activity)',id:''},b=bedB
 function todayView(){
   const u=S.user, mine=S.sessions.filter(s=>s.workerId===u.id);
   const cur=liveAll(), assigned=mine.filter(s=>s.status==='ASSIGNED'), done=mine.filter(s=>s.status==='DONE'&&sameDay(s.endAt));
-  let h=`<div class="stitle"><h2>My Active Sessions</h2><button class="btn line" data-a="refresh">Refresh</button></div><div class="muted" style="font-size:14px">Logged in as ${esc(u.name)} (${esc(u.id)})</div>`;
+  let h=`<div class="stitle"><h2>My Active Sessions</h2>${refreshBtn()}</div><div class="muted" style="font-size:14px">Logged in as ${esc(u.name)} (${esc(u.id)})</div>`;
   if(cur.length)h+=`<section class="sec"><div class="eyebrow">In progress &middot; ${cur.length}</div>${cur.map(taskCard).join('')}</section>`;
   h+=assigned.length?`<section class="sec"><div class="eyebrow">Assigned to you &middot; ${assigned.length} waiting</div>${assigned.map(sessionCard).join('')}</section>`:(cur.length?'':`<div class="muted">No active tasks right now. Scan a bed to start one.</div>`);
   h+=`<button class="btn big" data-a="newTask">+ Start New Task</button>`;
   if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you &rarr; ${esc(x.toName)}${x.at?' &middot; '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">&ldquo;${esc(x.note)}&rdquo;</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
-  if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div></div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
+  if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${a.id?esc(a.id)+': ':''}${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div>${descHtml(a)}</div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
   return h;
 }
 /* S.log is the ranch-wide bed history (also used for each bed's Recent work), so the Log tab keeps only this worker's own entries */
 const myLog=()=>{const n=String(S.user&&S.user.name||'').trim().toLowerCase(),i=String(S.user&&S.user.id||'').trim().toLowerCase();return S.log.filter(l=>{const w=String(l.worker||'').trim().toLowerCase();return w&&(w===n||w===i)})};
-function logView(){const A=myLog(),L=A.slice().reverse().slice(0,200);
-  return `<div class="stitle"><h2>Work Log</h2><span class="muted">${A.length} entries</span></div>`+(L.length?`<div class="list">${L.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s"><span class="bedid">${esc(l.bedId)}</span> ${esc(l.worker||'')} &middot; ${l.end?new Date(l.end).toLocaleDateString():''} &middot; ${l.min} min${l.qty?' &middot; '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged yet.</div>');
+/* ---------- work log (time-range pills, activity/block filters, bed search, grouped by day) ---------- */
+const fmtDayHdr=t=>new Date(t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+const fmtWhen2=t=>t?new Date(t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+function logBadge(l){
+  if(l.ovr)return '<span class="tag mut">Manager override</span>';
+  if(l.ver)return `<div><span class="tag">Verified</span>${l.verBy?` <span class="muted" style="font-size:12px">by ${esc(l.verBy)}${l.verAt?' &middot; '+fmtWhen2(l.verAt):''}</span>`:''}</div>`;
+  if(l.pcBy)return `<div><span class="tag info">Checked</span> <span class="muted" style="font-size:12px">by ${esc(l.pcBy)}${l.pcAt?' &middot; '+fmtWhen2(l.pcAt):''}</span><div class="muted" style="font-size:12px">awaiting verification</div></div>`;
+  return '';
+}
+function logFiltered(){
+  const A=myLog(),now=Date.now(),wk=now-7*864e5;
+  return A.filter(l=>{
+    if(ui.logRange==='today'&&!sameDay(l.end))return false;
+    if(ui.logRange==='week'&&(l.end||0)<wk)return false;
+    if(ui.logAct){const a=actByName(l.act);if(((a&&a.id)||l.act)!==ui.logAct)return false}
+    if(ui.logBay){const b=bedBy(l.bedId);if(!b||b.bay!==ui.logBay)return false}
+    if(ui.logBedQ&&!String(l.bedId||'').toLowerCase().includes(ui.logBedQ.trim().toLowerCase()))return false;
+    return true;
+  });
+}
+function logActOptions(){
+  const m=new Map();
+  myLog().forEach(l=>{const a=actByName(l.act),key=(a&&a.id)||l.act,label=a?((a.id?a.id+': ':'')+a.name):l.act;m.set(key,label)});
+  return [...m.entries()].sort((x,y)=>x[1].localeCompare(y[1]));
+}
+function logBayOptions(){
+  const m=new Map();
+  myLog().forEach(l=>{const b=bedBy(l.bedId),y=b&&bayBy(b.bay);if(y)m.set(y.id,y)});
+  return [...m.values()].sort((x,y)=>x.name.localeCompare(y.name));
+}
+function logItemHtml(l){
+  const a=actByName(l.act),title=a&&a.id?esc(a.id)+': '+esc(a.name):esc(l.act);
+  const b=bedBy(l.bedId),y=b?bayBy(b.bay):null;
+  const range=l.start?`${hhmm(l.start)} &ndash; ${hhmm(l.end)}`:(l.end?hhmm(l.end):'');
+  return `<div class="logitem"><div class="hd2"><div class="grow"><b>${esc(l.bedId)}</b>${y?' &middot; '+esc(y.name):''}</div><div class="dur">${fmt((l.min||0)*60000)}</div></div>
+   <div class="muted" style="font-size:13px">${title}</div>${descHtml(a)}
+   ${range?`<div class="muted" style="font-size:13px">${range}</div>`:''}
+   ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}</div>`;
+}
+function logBodyHtml(){
+  const F=logFiltered().slice().sort((x,y)=>(y.end||0)-(x.end||0));
+  const totalMs=F.reduce((s,l)=>s+(l.min||0)*60000,0);
+  const groups=[];
+  F.forEach(l=>{const k=l.end?new Date(l.end).toDateString():'';let g=groups.find(x=>x.k===k);if(!g){g={k,items:[],ms:0};groups.push(g)}g.items.push(l);g.ms+=(l.min||0)*60000});
+  const head=`<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><b>${F.length} task${F.length===1?'':'s'}</b><span class="muted">Total time <b>${fmt(totalMs)}</b></span></div>`;
+  const body=F.length?groups.map(g=>`<div class="logday"><span class="d">${g.k?fmtDayHdr(g.items[0].end):'Undated'}</span><span class="muted">${g.items.length} &middot; ${fmt(g.ms)}</span></div><div class="list">${g.items.map(logItemHtml).join('')}</div>`).join(''):'<div class="empty">No work logged yet.</div>';
+  return head+body;
+}
+function logView(){
+  const acts=logActOptions(),bays=logBayOptions();
+  return `<div class="stitle"><h2>Completed Log</h2>${refreshBtn()}</div>
+  <div class="fbar">
+   <div class="seg">${[['today','Today'],['week','Last 7 Days'],['all','All']].map(([k,l])=>`<button class="chip" data-a="logRange" data-id="${k}" aria-pressed="${ui.logRange===k}">${l}</button>`).join('')}</div>
+   <div class="sel2">
+    <select id="logAct"><option value="">All activities</option>${acts.map(([id,label])=>`<option value="${esc(id)}" ${ui.logAct===id?'selected':''}>${esc(label)}</option>`).join('')}</select>
+    <select id="logBay"><option value="">All blocks</option>${bays.map(y=>`<option value="${esc(y.id)}" ${ui.logBay===y.id?'selected':''}>${esc(y.name)}</option>`).join('')}</select>
+   </div>
+   <input id="logBedQ" type="text" autocapitalize="characters" autocorrect="off" placeholder="Filter by bed, e.g. B1-01" value="${esc(ui.logBedQ)}">
+  </div>
+  <div id="logbody" class="sec">${logBodyHtml()}</div>`;
 }
 function taskCard(s){
   const a=actBy(s.actId),b=bedBy(s.bedId),paused=s.status==='PAUSED',coh=S.cohorts[s.bedId];
   const crop=coh?{name:coh.crop}:null;
   return `<div class="task ${paused?'paused':''}"><div class="band"></div><div class="in">
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="bedid">${esc(s.bedId)}</span><span class="tag ${paused?'mut':'sun'}">${paused?'Paused · '+esc(s.pauses[s.pauses.length-1].reason):'Running'}</span>${crop?`<span class="tag">${esc(crop.name)}</span>`:''}</div>
-   <div><h2>${esc(a.name)}</h2>${a.desc?`<div class="muted" style="font-size:13px;margin-top:4px">${esc(a.desc)}</div>`:''}${raHtml(s)}</div>
+   <div><h2>${a.id?esc(a.id)+': ':''}${esc(a.name)}</h2>${a.desc?`<div class="muted" style="font-size:13px;margin-top:4px">${esc(a.desc)}</div>`:''}${raHtml(s)}</div>
    ${infraIrrHtml(b,coh)}
    <div class="timer" data-timer="${s.id}">${fmt(elapsed(s))}</div>
    <div class="muted" style="font-size:13px">Started ${hhmm(s.startAt)} · paused ${Math.round(pausedMs(s,Date.now())/60000)} min</div>
@@ -315,7 +397,7 @@ function bedListHtml(){
   return out||(D.beds.length?'<div class="empty">No bed matches that search.</div>':'<div class="empty">Loading beds from the workbook…</div>');
 }
 function bedsView(){
-  return `<div><div class="eyebrow">Scan location</div><h1>Beds</h1></div>
+  return `<div class="stitle"><div><div class="eyebrow">Scan location</div><h1>Beds</h1></div>${refreshBtn()}</div>
   <button class="btn pri scanbtn" data-a="scan"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>Scan bed QR code</button>
   <form id="qf" class="sec"><div class="field"><label for="qr">Or enter the code</label>
    <div style="display:flex;gap:8px"><input id="qr" type="text" autocapitalize="characters" autocorrect="off" placeholder="GH-2-B03" value="${esc(ui.q)}"><button class="btn" type="submit" style="min-width:84px">Go</button></div></div></form>
@@ -327,7 +409,7 @@ function bedView(){
   const c=S.cohorts[b.id];
   const hist=S.log.filter(l=>l.bedId===b.id).slice(-6).reverse(), sc=S.scouts.filter(x=>x.bedId===b.id).slice(-3).reverse();
   const days=c&&c.planted?Math.floor((Date.now()-Date.parse(c.dob))/864e5):0;
-  return `<button class="btn ghost sm" data-a="tab" data-id="beds" style="align-self:flex-start">← Beds</button>
+  return `<div class="stitle"><button class="btn ghost sm" data-a="tab" data-id="beds" style="align-self:flex-start">← Beds</button>${refreshBtn()}</div>
   <div><div class="eyebrow">${esc(bayBy(b.bay).name)} · ${esc(bayBy(b.bay).zone)}</div><h1 class="mono" style="font-family:var(--f-mono)">${b.id}</h1></div>
   <div class="card"><dl class="kv"><dt>Type</dt><dd>${bedType(b)}</dd><dt>Length</dt><dd>${b.len} ft</dd><dt>Crop</dt><dd>${c?esc(c.crop)+' <span class="tag '+(c.stage==='HARVEST_READY'?'sun':'')+'">'+(STAGE[c.stage]||c.stage)+'</span>':'<span class="tag mut">Empty</span>'}</dd>${c?`<dt>Cohort</dt><dd class="mono">${esc(c.id)}</dd><dt>${c.planted?'Planted':'Planned'}</dt><dd>${esc(c.dob)}${c.planted?' · day '+days:''}</dd>${c.stage==='PRE_PLANTING'?`<dt>Bed</dt><dd>${c.ver?'<span class="tag">Verified ready</span>':'<span class="tag mut">Waiting for manager check</span>'}</dd>`:''}`:''}</dl>
   </div>
@@ -335,7 +417,7 @@ function bedView(){
   ${S.sessions.some(s=>s.bedId===b.id&&s.status==='ASSIGNED')?`<section class="sec"><h2>Assigned to you here</h2><div class="list">${S.sessions.filter(s=>s.bedId===b.id&&s.status==='ASSIGNED').map(s=>`<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(actBy(s.actId).name)}</div><div class="s">${esc(actBy(s.actId).phase)}</div>${descHtml(actBy(s.actId))}${raHtml(s)}</div>${startTag(s.bedId)}</button>`).join('')}</div></section>`:''}
   <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}">${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
   
-  <section class="sec"><h2>Recent work</h2>${hist.length?`<div class="list">${hist.map(l=>`<div class="item"><div class="grow"><div class="t">${esc(l.act)}</div><div class="s">${esc(l.worker)} · ${new Date(l.end).toLocaleDateString()} · ${l.min} min${l.qty?' · '+esc(l.qty):''}</div></div></div>`).join('')}</div>`:'<div class="empty">No work logged on this bed yet.</div>'}</section>
+  <section class="sec"><h2>Recent work</h2>${hist.length?`<div class="list">${hist.map(l=>{const a=actByName(l.act),t=a&&a.id?esc(a.id)+': '+esc(a.name):esc(l.act);return `<div class="item"><div class="grow"><div class="t">${t}</div><div class="s">${esc(l.worker)} · ${new Date(l.end).toLocaleDateString()} · ${l.min} min${l.qty?' · '+esc(l.qty):''}</div>${descHtml(a)}</div></div>`}).join('')}</div>`:'<div class="empty">No work logged on this bed yet.</div>'}</section>
   ${sc.length?`<section class="sec"><h2>Scout findings</h2><div class="list">${sc.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(scoutTitle(x))}</div><div class="s">${new Date(x.at).toLocaleDateString()}${x.note?' · '+esc(x.note):''}</div></div><span class="tag ${x.sev>=3?'bad':x.sev===0?'':'sun'}">${esc(scoutResult(x))}</span></div>`).join('')}</div></section>`:''}`;
 }
 function bedSelect(id,val,opt){return `<select id="${id}">${opt?'<option value="">No specific bed</option>':'<option value="">Choose a bed</option>'}${D.bays.map(y=>`<optgroup label="${esc(y.name)}">${D.beds.filter(b=>b.bay===y.id).map(b=>`<option value="${b.id}" ${b.id===val?'selected':''}>${b.id}</option>`).join('')}</optgroup>`).join('')}</select>`}
@@ -345,7 +427,7 @@ const scoutTitle=x=>x.actName||(x.domains||[]).join(', ')||'Finding';
 const scoutResult=x=>x.value!==''&&x.value!=null?(x.value+(x.unit?' '+x.unit:'')):(x.sev===0?'No issue':x.sev?SEV[x.sev-1]:'');
 function scoutView(){
   const d=ui.scout=ui.scout||{bed:'',act:'',sev:null,value:'',note:'',photo:null},acts=scoutActs(),a=acts.find(x=>x.id===d.act);
-  let h=`<div><div class="eyebrow">Report what you see</div><h1>Scout</h1></div>
+  let h=`<div class="stitle"><div><div class="eyebrow">Report what you see</div><h1>Scout</h1></div>${refreshBtn()}</div>
   <div class="field"><label for="sc-bed">Bed</label>${bedSelect('sc-bed',d.bed)}</div>
   <div class="field"><span class="lbl">What are you checking?</span>${acts.length?`<div class="list">${acts.map(x=>`<button class="item" data-a="sact" data-id="${x.id}" aria-pressed="${x.id===d.act}" style="${x.id===d.act?'border-color:var(--accent);background:var(--accent-soft)':''}"><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.type)}${x.group?' · '+esc(x.group):''}</div></div></button>`).join('')}</div>`:`<div class="empty">${D.acts.length?'No Inspection or Count / Measure activities are set up in ACTIVITIES_REFERENCE.':'Loading activities from the workbook…'}</div>`}</div>`;
   if(a){
@@ -359,7 +441,7 @@ function scoutView(){
 }
 function issueView(){
   const d=ui.issue=ui.issue||{cat:'',bed:'',note:'',ask:true};
-  return `<div><div class="eyebrow">Something wrong?</div><h1>Report an issue</h1></div>
+  return `<div class="stitle"><div><div class="eyebrow">Something wrong?</div><h1>Report an issue</h1></div>${refreshBtn()}</div>
   <div class="field"><span class="lbl">Category</span><div class="chips">${ISSUE_CATS.map(x=>`<button class="chip" data-a="cat" data-id="${esc(x)}" aria-pressed="${d.cat===x}">${esc(x)}</button>`).join('')}</div></div>
   <div class="field"><label for="is-bed">Bed (optional)</label>${bedSelect('is-bed',d.bed,true)}</div>
   <div class="field"><label for="is-note">What happened</label><textarea id="is-note" placeholder="Describe the problem and anything that is unsafe">${esc(d.note)}</textarea></div>
@@ -585,7 +667,8 @@ document.addEventListener('click',e=>{
   const a=t.dataset.a,id=t.dataset.id;
   switch(a){
    case'fillw':ui.wid=id;$('#wid').value=id;$('#pin').focus();break;
-   case'refresh':toast('Refreshing...');pull(true);break;
+   case'refresh':doRefresh();break;
+   case'logRange':ui.logRange=id;render();break;
    case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div>`);break;
    case'tab':ui.tab=id;ui.bed=null;render();scrollTo(0,0);break;
    case'bay':ui.bay=id;render();break;
@@ -666,12 +749,15 @@ document.addEventListener('input',e=>{
   else if(i==='is-note')ui.issue.note=e.target.value;
   else if(i==='bq'){ui.bq=e.target.value;$('#bedlist').innerHTML=bedListHtml()}
   else if(i==='wid')ui.wid=e.target.value;
+  else if(i==='logBedQ'){ui.logBedQ=e.target.value;const el=$('#logbody');if(el)el.innerHTML=logBodyHtml()}
 });
 document.addEventListener('change',e=>{
   const i=e.target.id;
   if(i==='rem')ui.remember=e.target.checked;
   else if(i==='sc-bed')ui.scout.bed=e.target.value;
   else if(i==='is-bed')ui.issue.bed=e.target.value;
+  else if(i==='logAct'){ui.logAct=e.target.value;const el=$('#logbody');if(el)el.innerHTML=logBodyHtml()}
+  else if(i==='logBay'){ui.logBay=e.target.value;const el=$('#logbody');if(el)el.innerHTML=logBodyHtml()}
   else if(i==='sc-photo'&&e.target.files[0]){
     const f=e.target.files[0],r=new FileReader();
     r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);ui.scout.photo=c.toDataURL('image/jpeg',.7);render()};im.src=r.result};r.readAsDataURL(f);
