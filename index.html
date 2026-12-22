@@ -172,7 +172,7 @@ nav.strip button[aria-current=page]{background:#245430;color:#fff}
 
 <script>
 const D={beds:[],bays:[],acts:[],qr:{}};   // filled from the workbook (ACTIVITIES_REFERENCE, GH_BED_MASTER) on sign-in
-const API_URL='https://script.google.com/macros/s/AKfycbxI5EoHK-uRAthC9-V6X1xkXaNvGJYuBmOyI4ox7xeNiTw6rmRPA6mWbw01wKzTbtw5Aw/exec';
+const API_URL='https://script.google.com/macros/s/AKfycbxbukcrEuHnzMVhf6j3BEjOCo-GR_h3oq6RRMTVqNki0eXf1imSWwXyKX3s1S-SndVXsA/exec';   // the NEW GH deployment's /exec URL
 const PHASES=['Propagation','Pre-Planting','Planting','Maintenance','IPM & Calibration','Harvest','Post-Harvest'];
 // letters only, so the manager script's numeric SESS-000123 counter is not disturbed
 const newSid=()=>'SESS-'+Array.from({length:8},()=>String.fromCharCode(65+Math.floor(Math.random()*26))).join('');
@@ -284,7 +284,7 @@ function loginView(){
   return `<div class="login"><div class="center" style="font-size:26px;font-weight:800;color:var(--accent)">Ngapori Ranch</div><h1 class="center">🌱 GH Worker App</h1><p class="muted center" style="margin:0">Sign in with your Worker ID and PIN</p>
   <form id="lf" class="card" autocomplete="off">
    <div class="field"><label for="wid">Worker ID</label><input id="wid" type="text" autocapitalize="none" autocorrect="off" value="${esc(ui.wid||'')}" placeholder="e.g. lisa"></div>
-   <div class="field"><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="4-digit PIN"></div>
+   <div class="field"><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="Your PIN" maxlength="8"></div>
    <div id="lerr" class="tag bad" ${ui.loginMsg?'':'hidden'}>${esc(ui.loginMsg||'')}</div>
    <button class="btn pri" type="submit">Sign in</button></form>
   </div>`;
