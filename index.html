@@ -784,7 +784,10 @@ async function api(action,payload={}){
 function enqueue(k,p){S.queue.push({k,u:S.user.id,p,t:Date.now()});save();paintTop();flush()}
 function softRender(){const a=document.activeElement;if(!$('#sheet').hidden||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))paintTop();else render()}
 function expire(){save();clearAuth();S.token=null;S.user=null;ui.loginMsg='Your session expired. Sign in again to finish syncing.';render()}
-let flushing=false;
+let flushing=false,retryTimer=null;
+/* The server could not get the sheet lock, so nothing was read or written: keep the work and try again shortly. */
+const isBusy=r=>/lock timeout/i.test(r.error||'');
+function retrySoon(){clearTimeout(retryTimer);retryTimer=setTimeout(pull,8000+Math.random()*7000)}
 async function flush(){
   if(flushing||!S.token||!S.user)return;flushing=true;
   try{
@@ -794,6 +797,7 @@ async function flush(){
       if(r.ok){S.queue.splice(i,1);save();ui.online=true;continue}
       if(r.code==='NET'){ui.online=false;break}
       if(r.code==='AUTH'){expire();break}
+      if(isBusy(r)){toast('Workbook is busy. Your work is saved on this phone and will be sent shortly.');retrySoon();break}
       S.queue.splice(i,1);if(q.k==='wStart')S.sessions=S.sessions.filter(x=>x.id!==q.p.sessionId);save();toast('Not saved: '+r.error);pull();
     }
   }finally{flushing=false;if(S.user)softRender()}
@@ -822,6 +826,7 @@ async function pull(){
   if(r.ok){ui.online=true;applySync(r);save();softRender()}
   else if(r.code==='AUTH')expire();
   else if(r.code==='NET'){ui.online=false;paintTop()}
+  else if(isBusy(r)){toast('Workbook is busy. Trying again shortly.');retrySoon()}
   else toast('Could not load the workbook: '+r.error);
 }
 setInterval(()=>{if(!document.hidden)pull()},60000);
