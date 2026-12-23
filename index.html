@@ -46,7 +46,7 @@ h1{font-size:26px;line-height:1.1} h2{font-size:18px} h3{font-size:16px}
 .sec{display:flex;flex-direction:column;gap:10px}
 .sec>.row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
-.list{display:flex;flex-direction:column;gap:8px}
+.list{display:flex;flex-direction:column;gap:8px}.list[hidden]{display:none}
 .item{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;width:100%;min-height:56px;min-width:0}
 .item .grow{flex:1;min-width:0}
 .item .t{font-weight:600;overflow-wrap:anywhere}
@@ -303,7 +303,8 @@ function todayView(){
   h+=assigned.length?`<section class="sec"><div class="eyebrow">Assigned to you &middot; ${assigned.length} waiting</div>${assigned.map(sessionCard).join('')}</section>`:(cur.length?'':`<div class="muted">No active tasks right now. Scan a bed to start one.</div>`);
   h+=`<button class="btn big" data-a="newTask">+ Start New Task</button>`;
   if(S.handed&&S.handed.length)h+=`<section class="sec"><h2>Reassigned to others</h2><div class="list">${S.handed.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(x.actName)}</div><div class="s"><span class="bedid">${esc(x.bedId)}</span> you &rarr; ${esc(x.toName)}${x.at?' &middot; '+whenTxt(x.at):''}</div>${x.note?`<div class="desc">&ldquo;${esc(x.note)}&rdquo;</div>`:''}</div><span class="tag mut">${esc(({ASSIGNED:'Waiting',ACTIVE:'Running',PAUSED:'Paused'})[x.status]||x.status)}</span></div>`).join('')}</div></section>`;
-  if(done.length)h+=`<section class="sec"><h2>Done today</h2><div class="list">${done.map(s=>{const a=actBy(s.actId);return `<div class="item"><div class="grow"><div class="t">${a.id?esc(a.id)+': ':''}${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div>${descHtml(a)}</div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`;
+  if(done.length){const D=done.slice().sort((x,y)=>(y.endAt||0)-(x.endAt||0));
+    h+=`<section class="sec"><button class="btn" data-a="doneAll" aria-expanded="${!!ui.doneAll}" aria-controls="donelist" style="display:flex;justify-content:space-between;width:100%"><span>Done today &middot; ${D.length}</span><span aria-hidden="true">${ui.doneAll?'&#9650;':'&#9660;'}</span></button><div class="muted" style="font-size:13px">Total time ${fmt(D.reduce((n,s)=>n+elapsed(s),0))}</div><div class="list" id="donelist" tabindex="0" ${ui.doneAll?'':'hidden'} style="max-height:50vh;overflow-y:auto;overscroll-behavior:contain">${D.map(s=>{const a=actBy(s.actId);return `<div class="item" style="min-height:0;padding:8px 12px;flex-shrink:0"><div class="grow"><div class="t">${a.id?esc(a.id)+': ':''}${esc(a.name)}</div><div class="s"><span class="bedid">${esc(s.bedId)}</span> ${fmt(elapsed(s)).slice(0,5)} h:m${s.qtyText?' &middot; '+esc(s.qtyText):''}</div>${descHtml(a)}</div><span class="tag mut">${hhmm(s.endAt)}</span></div>`}).join('')}</div></section>`}
   return h;
 }
 /* S.log is the ranch-wide bed history (also used for each bed's Recent work), so the Log tab keeps only this worker's own entries */
@@ -315,7 +316,7 @@ function logBadge(l){
   if(l.ovr)return '<span class="tag mut">Manager override</span>';
   if(l.ver)return `<div><span class="tag">Verified</span>${l.verBy?` <span class="muted" style="font-size:12px">by ${esc(l.verBy)}${l.verAt?' &middot; '+fmtWhen2(l.verAt):''}</span>`:''}</div>`;
   if(l.pcBy)return `<div><span class="tag info">Checked</span> <span class="muted" style="font-size:12px">by ${esc(l.pcBy)}${l.pcAt?' &middot; '+fmtWhen2(l.pcAt):''}</span><div class="muted" style="font-size:12px">awaiting verification</div></div>`;
-  return '';
+  return '<div><span class="tag mut">Not yet reviewed</span></div>';
 }
 function logFiltered(){
   const A=myLog(),now=Date.now(),wk=now-7*864e5;
@@ -341,11 +342,11 @@ function logBayOptions(){
 function logItemHtml(l){
   const a=actByName(l.act),title=a&&a.id?esc(a.id)+': '+esc(a.name):esc(l.act);
   const b=bedBy(l.bedId),y=b?bayBy(b.bay):null;
-  const range=l.start?`${hhmm(l.start)} &ndash; ${hhmm(l.end)}`:(l.end?hhmm(l.end):'');
+  const range=l.start?`${new Date(l.start).toDateString()===new Date(l.end).toDateString()?hhmm(l.start):fmtWhen2(l.start)} &ndash; ${hhmm(l.end)}`:(l.end?hhmm(l.end):'');
   return `<div class="logitem"><div class="hd2"><div class="grow"><b>${esc(l.bedId)}</b>${y?' &middot; '+esc(y.name):''}</div><div class="dur">${fmt((l.min||0)*60000)}</div></div>
-   <div class="muted" style="font-size:13px">${title}</div>${descHtml(a)}
+   <div class="muted" style="font-size:13px">${title}</div>
    ${range?`<div class="muted" style="font-size:13px">${range}</div>`:''}
-   ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}</div>`;
+   ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}${l.notes?`<div style="font-size:13px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:6px"><b>Notes:</b> ${esc(l.notes)}</div>`:''}</div>`;
 }
 function logBodyHtml(){
   const F=logFiltered().slice().sort((x,y)=>(y.end||0)-(x.end||0));
@@ -547,7 +548,9 @@ function render(){
   $('#dock').hidden=!logged;
   if(!logged){$('#app').innerHTML=loginView();return}
   const v=ui.tab==='today'?todayView():ui.tab==='log'?logView():ui.tab==='beds'?(ui.bed?bedView():bedsView()):ui.tab==='scout'?scoutView():issueView();
-  $('#app').innerHTML=v;
+  const top=$('#donelist')?.scrollTop||0;
+ $('#app').innerHTML=v;
+ if($('#donelist'))$('#donelist').scrollTop=top;
   const runs=liveAll(),cur=runs[0];
   $('#sbar').innerHTML=cur&&ui.tab!=='today'?`<button class="sbar" data-a="tab" data-id="today"><div style="flex:1;min-width:0"><div class="eyebrow">${cur.status==='PAUSED'?'Paused':'Running'} · ${esc(cur.bedId)}${runs.length>1?' · '+runs.length+' running':''}</div><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(actBy(cur.actId).name)}</div></div><div class="timer" data-timer="${cur.id}">${fmt(elapsed(cur))}</div></button>`:'';
   $('#tabs').hidden=!logged;
@@ -614,7 +617,7 @@ function finish(){
     n=sh.totes.reduce((t,x)=>t+x.lb,0);qty=sh.totes.length+' totes · '+n.toFixed(1)+' lb';s.totes=sh.totes}
   else if(a.count){const v=parseFloat(sh.qty);if(!(v>=0)||sh.qty===''){toast('Enter a quantity');return}n=v;qty=v+' '+unit}
   s.status='DONE';s.endAt=Date.now();s.qty=n;s.unit=sh.tote?'lb':unit;s.qtyText=qty;s.flag=sh.flag;s.note=sh.note;
-  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,end:s.endAt,min:Math.round(elapsed(s)/60000),qty,flag:sh.flag});
+  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,start:s.startAt,end:s.endAt,min:Math.round(elapsed(s)/60000),qty,flag:sh.flag,notes:String(sh.note||'').trim()});
   enqueue('wComplete',{sessionId:s.id,startAt:s.startAt,endAt:s.endAt,qty:sh.tote?s.totes.length:n,unit:sh.tote?(a.unit||'tote'):unit,flag:!!sh.flag,note:sh.note||'',totes:s.totes||[]});
   closeSheet();render();toast('Task completed');
 }
@@ -660,7 +663,7 @@ function finishStop(){
   const s=S.sessions.find(x=>x.id===(sh&&sh.stopSid));if(!s){toast('Task not found');return}
   const a=actBy(s.actId),note=($('#st-note')?.value||'').trim();
   s.status='DONE';s.endAt=Date.now();s.stopped=true;s.note=note;
-  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,end:s.endAt,min:Math.round(elapsed(s)/60000),qty:'Stopped',flag:true});
+  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,start:s.startAt,end:s.endAt,min:Math.round(elapsed(s)/60000),qty:'Stopped',flag:true,notes:note});
   enqueue('wStop',{sessionId:s.id,startAt:s.startAt,endAt:s.endAt,note});
   closeSheet();render();toast('Task stopped');
 }
@@ -672,6 +675,7 @@ document.addEventListener('click',e=>{
   switch(a){
    case'fillw':ui.wid=id;$('#wid').value=id;$('#pin').focus();break;
    case'refresh':doRefresh();break;
+   case'doneAll':ui.doneAll=!ui.doneAll;render();break;
    case'logRange':ui.logRange=id;render();break;
    case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div>`);break;
    case'tab':ui.tab=id;ui.bed=null;render();scrollTo(0,0);break;
