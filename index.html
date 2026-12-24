@@ -344,7 +344,7 @@ function logItemHtml(l){
   const b=bedBy(l.bedId),y=b?bayBy(b.bay):null;
   const range=l.start?`${new Date(l.start).toDateString()===new Date(l.end).toDateString()?hhmm(l.start):fmtWhen2(l.start)} &ndash; ${hhmm(l.end)}`:(l.end?hhmm(l.end):'');
   return `<div class="logitem"><div class="hd2"><div class="grow"><b>${esc(l.bedId)}</b>${y?' &middot; '+esc(y.name):''}</div><div class="dur">${fmt((l.min||0)*60000)}</div></div>
-   <div class="muted" style="font-size:13px">${title}</div>
+   <div class="muted" style="font-size:13px">${title}</div>${descHtml(a)}
    ${range?`<div class="muted" style="font-size:13px">${range}</div>`:''}
    ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}${l.notes?`<div style="font-size:13px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:6px"><b>Notes:</b> ${esc(l.notes)}</div>`:''}</div>`;
 }
