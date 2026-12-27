@@ -164,6 +164,12 @@ nav.strip button[aria-current=page]{background:#245430;color:#fff}
 .pbtn{border:0;background:none;padding:0;border-radius:10px;min-height:0}
 .pbtn img{display:block}
 .budget{font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lrows{display:flex;flex-direction:column;gap:6px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.lrow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;font-size:14px;align-items:baseline}
+.lk{color:var(--muted);font-weight:600}
+.lnotes{font-size:13px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:6px}
+.plinks{display:flex;flex-wrap:wrap;gap:8px}
+.plink{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:13px}
 </style>
 
 <div class="shell">
@@ -276,7 +282,7 @@ function addPhotos(files,list,done){
 }
 function photoStrip(list,rm){
   if(!list||!list.length)return '';
-  return `<div class="pstrip">${list.map((u,i)=>`<div class="pwrap"><button class="pbtn" data-a="viewPhoto" aria-label="View photo ${i+1}"><img class="thumb" src="${esc(u)}" alt="Photo ${i+1}"></button>${rm?`<button class="btn sm" data-a="${rm}" data-id="${i}">Remove</button>`:''}</div>`).join('')}</div>`;
+  return `<div class="pstrip">${list.map((u,i)=>`<div class="pwrap"><button class="pbtn" data-a="viewPhoto" data-src="${esc(u)}" aria-label="View photo ${i+1}"><img class="thumb" src="${esc(u)}" alt="Photo ${i+1}"></button>${rm?`<button class="btn sm" data-a="${rm}" data-id="${i}">Remove</button>`:''}</div>`).join('')}</div>`;
 }
 
 /* ---------- ui helpers ---------- */
@@ -361,25 +367,47 @@ function logBayOptions(){
 /* Budget per bed comes from ACTIVITIES_REFERENCE_budgets (Budget_Min_Per_Bed), synced onto each activity as `budget`.
    A log entry may carry its own `budget` too; that wins. Stopped tasks are not compared. */
 function budgetOf(l){const a=actByName(l.act),v=l.budget!=null?l.budget:(a?a.budget:null);const n=Number(v);return v!==''&&v!=null&&n>0?n:null}
+const CAM_ICON='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const lrow=(k,v)=>`<div class="lrow"><span class="lk">${k}</span><span>${v}</span></div>`;
+const minsTxt=m=>{m=Math.max(0,Math.round(Number(m)||0));const h=Math.floor(m/60),r=m%60;return (h?h+' h ':'')+r+' min'};
+/* Budget per bed comes from ACTIVITIES_REFERENCE_budgets (Budget_Min_Per_Bed), synced onto each activity as `budget`.
+   A log entry may carry its own `budget` too; that wins. Stopped tasks are not compared. */
+function budgetOf(l){const a=actByName(l.act),v=l.budget!=null?l.budget:(a?a.budget:null);const n=Number(v);return v!==''&&v!=null&&n>0?n:null}
 function budgetHtml(l){
-  if(l.qty==='Stopped')return '';
-  const bud=budgetOf(l);if(!bud)return '';
-  const diff=(l.min||0)-bud;
-  return `<div class="budget"><span class="muted">Budget ${bud} min</span>${diff>0?`<span class="tag bad">${diff} min over budget</span>`:`<span class="tag">${-diff} min under budget</span>`}</div>`;
+  if(l.qty==='Stopped')return lrow('Budget','Not compared (task stopped)');
+  const bud=budgetOf(l);
+  if(!bud)return lrow('Budget','No budget set for this activity');
+  const diff=(Number(l.min)||0)-bud;
+  const status=diff>0?`<span class="tag bad">Over budget by ${diff} min</span>`:diff<0?`<span class="tag">Under budget by ${-diff} min</span>`:'<span class="tag">On budget</span>';
+  return lrow('Budget',`${bud} min allowed &middot; ${status}`);
+}
+function verifyHtml(l){
+  if(l.ovr)return lrow('Verified',`Manager override${l.verAt?' &middot; '+fmtAt(l.verAt):''}${l.verBy?' &middot; by '+esc(l.verBy):''}`);
+  if(l.ver)return lrow('Verified',`${l.verAt?fmtAt(l.verAt):'date not recorded'}${l.verBy?' by '+esc(l.verBy):''}`);
+  if(l.pcBy)return lrow('Verified',`<span class="tag info">Checked</span> by ${esc(l.pcBy)}${l.pcAt?' &middot; '+fmtAt(l.pcAt):''}<div class="muted" style="font-size:12px">Awaiting verification</div>`);
+  return lrow('Verified','<span class="tag mut">Not yet verified</span>');
+}
+function photoLinkHtml(l){
+  const p=logPhotos(l);if(!p.length)return '';
+  return lrow('Photos',`<div class="plinks">${p.map((u,i)=>`<button class="plink" data-a="viewPhoto" data-src="${esc(u)}" aria-label="Open photo ${i+1}">${CAM_ICON}<span>Photo ${i+1}</span></button>`).join('')}</div>`);
 }
 /* Photos from the server (`photos`, or a single `photo`) plus any still waiting to sync on this phone. */
 function logPhotos(l){const p=Array.isArray(l.photos)?l.photos.slice():[];if(l.photo&&!p.includes(l.photo))p.push(l.photo);return p}
 function logItemHtml(l){
   const a=actByName(l.act),title=a&&a.id?esc(a.id)+': '+esc(a.name):esc(l.act);
   const b=bedBy(l.bedId),y=b?bayBy(b.bay):null;
-  const when=l.start?`${fmtWhen2(l.start)} &ndash; ${fmtWhen2(l.end)}`:(l.end?fmtWhen2(l.end):'');
-  const photos=logPhotos(l);
-  return `<div class="logitem"><div class="hd2"><div class="grow"><b>${esc(l.bedId)}</b>${y?' &middot; '+esc(y.name):''}</div><div class="dur">${fmt((l.min||0)*60000)}</div></div>
-   <div class="muted" style="font-size:13px">${title}</div>${descHtml(a)}
-   ${when?`<div class="muted" style="font-size:13px">${when}</div>`:''}
-   ${budgetHtml(l)}
-   ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}${l.notes?`<div style="font-size:13px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:6px"><b>Notes:</b> ${esc(l.notes)}</div>`:''}
-   ${photos.length?`<div class="muted" style="font-size:12px;margin-top:4px">${photos.length} photo${photos.length===1?'':'s'}</div>${photoStrip(photos)}`:''}</div>`;
+  return `<div class="logitem"><div class="hd2"><div class="grow"><b>${esc(l.bedId)}</b>${y?' &middot; '+esc(y.name):''}<div class="muted" style="font-size:13px">${title}</div></div><div class="dur" title="Time taken">${fmt((Number(l.min)||0)*60000)}</div></div>
+   ${descHtml(a)}
+   <div class="lrows">
+    ${lrow('Time taken',minsTxt(l.min))}
+    ${lrow('Started',l.start?fmtAt(l.start):'Not recorded')}
+    ${lrow('Ended',l.end?fmtAt(l.end):'Not recorded')}
+    ${budgetHtml(l)}
+    ${verifyHtml(l)}
+    ${l.qty?lrow('Quantity',esc(l.qty)):''}
+    ${photoLinkHtml(l)}
+   </div>
+   ${l.notes?`<div class="lnotes"><b>Notes:</b> ${esc(l.notes)}</div>`:''}</div>`;
 }
 function logBodyHtml(){
   const F=logFiltered().slice().sort((x,y)=>(y.end||0)-(x.end||0));
@@ -760,7 +788,7 @@ document.addEventListener('click',e=>{
    case'flag':sh.note=$('#cn').value;sh.flag=!sh.flag;if(!sh.tote)sh.qty=$('#cq2')?.value??sh.qty;drawComplete();break;
    case'finish':sh.note=$('#cn').value;if(!sh.tote&&$('#cq2'))sh.qty=$('#cq2').value;finish();break;
    case'close':closeSheet();break;
-   case'viewPhoto':{const src=t.querySelector('img').getAttribute('src');
+   case'viewPhoto':{const src=t.dataset.src;
      openSheet(`<div class="hd"><h2>Photo</h2><button class="btn ghost sm" data-a="close">Close</button></div><img src="${esc(src)}" alt="Photo" style="width:100%;height:auto;border-radius:12px">${/^https?:/.test(src)?`<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Open full size</a>`:''}`);break}
    case'delSheetPhoto':sh.note=$('#cn')?.value??sh.note;if(!sh.tote&&$('#cq2'))sh.qty=$('#cq2').value;sh.photos.splice(+id,1);drawComplete();break;
    case'delScoutPhoto':ui.scout.photos.splice(+id,1);render();break;
