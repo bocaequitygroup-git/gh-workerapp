@@ -159,6 +159,11 @@ nav.strip button[aria-current=page]{background:#245430;color:#fff}
 .logitem{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
 .logitem .hd2{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .logitem .dur{font-family:var(--f-mono);font-weight:700;font-size:17px;white-space:nowrap}
+.pstrip{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pwrap{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.pbtn{border:0;background:none;padding:0;border-radius:10px;min-height:0}
+.pbtn img{display:block}
+.budget{font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 
 <div class="shell">
@@ -185,6 +190,7 @@ const PLAQUE_RE=/^NGQR-GH-/i;
 const SCAN_TTL_MS=15*60*1000;
 // Activities this counts as nutrient/fertigation work, for the manual 'Log fertigation' action on the task card.
 const FERT_RE=/fert|nutri|feed/i;
+const PHOTO_MAX=6;   // photos per scouting task (each is shrunk to 480 px before it is stored)
 const ISSUE_CATS=['Equipment failure','Safety concern','Blocked bed','Irrigation / fertigation','Climate control','Supplies'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -258,6 +264,19 @@ const descHtml=a=>a&&a.desc?`<div class="desc">${esc(a.desc)}</div>`:'';
 function raHtml(s){
   const r=s&&s.ra;if(!r)return'';
   return `<div class="ra"><b>Reassigned</b> ${esc(r.fromName||r.from)} → you${r.byName?' · by '+esc(r.byName):''}${r.at?' · '+whenTxt(r.at):''}${r.origName?' · originally '+esc(r.origName):''}${r.note?`<div class="ranote">“${esc(r.note)}”</div>`:''}</div>`;
+}
+
+/* ---------- photos: several per scouting task, each shrunk before it is stored ---------- */
+function readPhoto(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.7))};im.onerror=rej;im.src=r.result};r.onerror=rej;r.readAsDataURL(f)})}
+function addPhotos(files,list,done){
+  const room=PHOTO_MAX-list.length;
+  if(room<=0){toast('Up to '+PHOTO_MAX+' photos per task');done();return}
+  if(files.length>room)toast('Only '+room+' more photo'+(room===1?'':'s')+' fit (limit '+PHOTO_MAX+')');
+  Promise.all(files.slice(0,room).map(readPhoto)).then(urls=>{list.push(...urls)}).catch(()=>toast('A photo could not be read')).finally(done);
+}
+function photoStrip(list,rm){
+  if(!list||!list.length)return '';
+  return `<div class="pstrip">${list.map((u,i)=>`<div class="pwrap"><button class="pbtn" data-a="viewPhoto" aria-label="View photo ${i+1}"><img class="thumb" src="${esc(u)}" alt="Photo ${i+1}"></button>${rm?`<button class="btn sm" data-a="${rm}" data-id="${i}">Remove</button>`:''}</div>`).join('')}</div>`;
 }
 
 /* ---------- ui helpers ---------- */
@@ -339,14 +358,28 @@ function logBayOptions(){
   myLog().forEach(l=>{const b=bedBy(l.bedId),y=b&&bayBy(b.bay);if(y)m.set(y.id,y)});
   return [...m.values()].sort((x,y)=>x.name.localeCompare(y.name));
 }
+/* Budget per bed comes from ACTIVITIES_REFERENCE_budgets (Budget_Min_Per_Bed), synced onto each activity as `budget`.
+   A log entry may carry its own `budget` too; that wins. Stopped tasks are not compared. */
+function budgetOf(l){const a=actByName(l.act),v=l.budget!=null?l.budget:(a?a.budget:null);const n=Number(v);return v!==''&&v!=null&&n>0?n:null}
+function budgetHtml(l){
+  if(l.qty==='Stopped')return '';
+  const bud=budgetOf(l);if(!bud)return '';
+  const diff=(l.min||0)-bud;
+  return `<div class="budget"><span class="muted">Budget ${bud} min</span>${diff>0?`<span class="tag bad">${diff} min over budget</span>`:`<span class="tag">${-diff} min under budget</span>`}</div>`;
+}
+/* Photos from the server (`photos`, or a single `photo`) plus any still waiting to sync on this phone. */
+function logPhotos(l){const p=Array.isArray(l.photos)?l.photos.slice():[];if(l.photo&&!p.includes(l.photo))p.push(l.photo);return p}
 function logItemHtml(l){
   const a=actByName(l.act),title=a&&a.id?esc(a.id)+': '+esc(a.name):esc(l.act);
   const b=bedBy(l.bedId),y=b?bayBy(b.bay):null;
-  const range=l.start?`${new Date(l.start).toDateString()===new Date(l.end).toDateString()?hhmm(l.start):fmtWhen2(l.start)} &ndash; ${hhmm(l.end)}`:(l.end?hhmm(l.end):'');
+  const when=l.start?`${fmtWhen2(l.start)} &ndash; ${fmtWhen2(l.end)}`:(l.end?fmtWhen2(l.end):'');
+  const photos=logPhotos(l);
   return `<div class="logitem"><div class="hd2"><div class="grow"><b>${esc(l.bedId)}</b>${y?' &middot; '+esc(y.name):''}</div><div class="dur">${fmt((l.min||0)*60000)}</div></div>
    <div class="muted" style="font-size:13px">${title}</div>${descHtml(a)}
-   ${range?`<div class="muted" style="font-size:13px">${range}</div>`:''}
-   ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}${l.notes?`<div style="font-size:13px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:6px"><b>Notes:</b> ${esc(l.notes)}</div>`:''}</div>`;
+   ${when?`<div class="muted" style="font-size:13px">${when}</div>`:''}
+   ${budgetHtml(l)}
+   ${logBadge(l)}${l.qty?`<div class="muted" style="font-size:13px">${esc(l.qty)}</div>`:''}${l.notes?`<div style="font-size:13px;background:var(--bg);border-radius:8px;padding:6px 10px;margin-top:6px"><b>Notes:</b> ${esc(l.notes)}</div>`:''}
+   ${photos.length?`<div class="muted" style="font-size:12px;margin-top:4px">${photos.length} photo${photos.length===1?'':'s'}</div>${photoStrip(photos)}`:''}</div>`;
 }
 function logBodyHtml(){
   const F=logFiltered().slice().sort((x,y)=>(y.end||0)-(x.end||0));
@@ -431,7 +464,7 @@ const isMeasure=a=>/count|measure/i.test(a&&a.type||'');
 const scoutTitle=x=>x.actName||(x.domains||[]).join(', ')||'Finding';
 const scoutResult=x=>x.value!==''&&x.value!=null?(x.value+(x.unit?' '+x.unit:'')):(x.sev===0?'No issue':x.sev?SEV[x.sev-1]:'');
 function scoutView(){
-  const d=ui.scout=ui.scout||{bed:'',act:'',sev:null,value:'',note:'',photo:null},acts=scoutActs(),a=acts.find(x=>x.id===d.act);
+  const d=ui.scout=ui.scout||{bed:'',act:'',sev:null,value:'',note:'',photos:[]},acts=scoutActs(),a=acts.find(x=>x.id===d.act);
   let h=`<div class="stitle"><div><div class="eyebrow">Report what you see</div><h1>Scout</h1></div>${refreshBtn()}</div>
   <div class="field"><label for="sc-bed">Bed</label>${bedSelect('sc-bed',d.bed)}</div>
   <div class="field"><span class="lbl">What are you checking?</span>${acts.length?`<div class="list">${acts.map(x=>`<button class="item" data-a="sact" data-id="${x.id}" aria-pressed="${x.id===d.act}" style="${x.id===d.act?'border-color:var(--accent);background:var(--accent-soft)':''}"><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.type)}${x.group?' · '+esc(x.group):''}</div></div></button>`).join('')}</div>`:`<div class="empty">${D.acts.length?'No Inspection or Count / Measure activities are set up in ACTIVITIES_REFERENCE.':'Loading activities from the workbook…'}</div>`}</div>`;
@@ -439,7 +472,7 @@ function scoutView(){
     if(isMeasure(a))h+=`<div class="field"><label for="sc-val">Reading${a.unit?' ('+esc(a.unit)+')':''}</label><input id="sc-val" type="number" inputmode="decimal" step="any" value="${esc(d.value)}"></div>`;
     h+=`<div class="field"><span class="lbl">${isMeasure(a)?'Condition (optional)':'Result'}</span><div class="chips">${[['No issue',0]].concat(SEV.map((x,i)=>[x,i+1])).map(([x,i])=>`<button class="chip sev${i}" data-a="sev" data-id="${i}" aria-pressed="${d.sev===i}">${x}</button>`).join('')}</div></div>
   <div class="field"><label for="sc-note">Notes</label><textarea id="sc-note" placeholder="Where on the bed, how many plants, what it looks like">${esc(d.note)}</textarea></div>
-  <div class="field"><label for="sc-photo">Photo</label><input id="sc-photo" type="file" accept="image/*" capture="environment">${d.photo?`<img class="thumb" src="${d.photo}" alt="Attached photo">`:''}</div>
+  <div class="field"><label for="sc-photo">Photos (up to ${PHOTO_MAX})</label><input id="sc-photo" type="file" accept="image/*" multiple ${d.photos.length>=PHOTO_MAX?'disabled':''}>${photoStrip(d.photos,'delScoutPhoto')}</div>
   <button class="btn pri" data-a="submitScout">Save finding</button>`;
   }
   return h+recent(S.scouts,x=>`${x.bedId} · ${scoutTitle(x)}`,x=>`${scoutResult(x)} · ${hhmm(x.at)}`);
@@ -595,7 +628,7 @@ function scoutQuestions(){
 function completeSheet(sid){
   const s=S.sessions.find(x=>x.id===sid),a=actBy(s.actId);
   const tote=a.phase==='Harvest';
-  sh={sid:s.id,tote,totes:[],qty:'',flag:false,note:'',ans:{},photo:null};
+  sh={sid:s.id,tote,totes:[],qty:'',flag:false,note:'',ans:{},photos:[]};
   drawComplete();
 }
 function drawComplete(){
@@ -614,7 +647,7 @@ function drawComplete(){
    <div class="muted">Time worked <b class="mono">${fmt(elapsed(s))}</b></div>${body}${isScouting(a)?scoutQuestions():''}
    <button class="chip" data-a="flag" aria-pressed="${sh.flag}" style="align-self:flex-start">Needs follow-up</button>
    <div class="field"><label for="cn">${isScouting(a)?'Notes: where on the bed and what you saw (needed if you found a problem)':'Notes (optional)'}</label><textarea id="cn">${esc(sh.note)}</textarea></div>
-   ${isScouting(a)?`<div class="field"><label for="q-photo">Photo of a problem (optional)</label><input id="q-photo" type="file" accept="image/*" capture="environment"><img id="q-thumb" class="thumb" alt="Attached photo" ${sh.photo?`src="${sh.photo}"`:'hidden'}></div>`:''}
+   ${isScouting(a)?`<div class="field"><label for="q-photo">Photos of a problem (optional, up to ${PHOTO_MAX})</label><input id="q-photo" type="file" accept="image/*" multiple ${sh.photos.length>=PHOTO_MAX?'disabled':''}>${photoStrip(sh.photos,'delSheetPhoto')}</div>`:''}
    <button class="btn pri" data-a="finish">Finish task</button>`);
   if(keepId){const e=document.getElementById(keepId);if(e&&keepId!=='cn'){e.focus()}}
 }
@@ -625,7 +658,7 @@ function finish(){
     if(SCOUT_Q.some(([k])=>sh.ans[k]===undefined)){toast('Answer every scouting question');return}
     found=SCOUT_Q.filter(([k])=>sh.ans[k]>0);
     if(found.length&&!String(sh.note||'').trim()){toast('Add a note on where and what you saw');return}
-    if(sh.photo&&!found.length){toast('Rate the problem your photo shows');return}
+    if(sh.photos.length&&!found.length){toast('Rate the problem your photos show');return}
     found.sort((x,y)=>sh.ans[y[0]]-sh.ans[x[0]]);   // the photo goes with the most severe finding
     summary='Scouting: '+SCOUT_Q.map(([k,l])=>l+' '+SCOUT_A()[sh.ans[k]]).join(', ');
   }
@@ -634,12 +667,12 @@ function finish(){
     n=sh.totes.reduce((t,x)=>t+x.lb,0);qty=sh.totes.length+' totes · '+n.toFixed(1)+' lb';s.totes=sh.totes}
   else if(a.count){const v=parseFloat(sh.qty);if(!(v>=0)||sh.qty===''){toast('Enter a quantity');return}n=v;qty=v+' '+unit}
   s.status='DONE';s.endAt=Date.now();s.qty=n;s.unit=sh.tote?'lb':unit;s.qtyText=qty;s.flag=sh.flag;s.note=note;
-  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,start:s.startAt,end:s.endAt,min:Math.round(elapsed(s)/60000),qty,flag:sh.flag,notes:note.trim()});
+  S.log.push({id:'LOG-'+Date.now(),sid:s.id,bedId:s.bedId,act:a.name,worker:S.user.name,start:s.startAt,end:s.endAt,min:Math.round(elapsed(s)/60000),qty,flag:sh.flag,notes:note.trim(),photos:sh.photos.slice()});
   enqueue('wComplete',{sessionId:s.id,startAt:s.startAt,endAt:s.endAt,qty:sh.tote?s.totes.length:n,unit:sh.tote?(a.unit||'tote'):unit,flag:!!sh.flag,note,totes:s.totes||[]});
   found.forEach(([k,l],i)=>{
     const id='SCT-'+Date.now()+'-'+k,sev=sh.ans[k],text=l+': '+sh.note.trim(),at=Date.now();
     S.scouts.push({id,workerId:S.user.id,bedId:s.bedId,actName:l,sev,value:'',note:text,at});
-    enqueue('wScout',{id,bedId:s.bedId,domains:[k],severity:sev,notes:text,photo:i?null:sh.photo,at});
+    enqueue('wScout',{id,bedId:s.bedId,domains:[k],severity:sev,notes:text,photo:i?null:(sh.photos[0]||null),photos:i?[]:sh.photos.slice(),at});
   });
   closeSheet();render();toast('Task completed');
 }
@@ -706,7 +739,7 @@ document.addEventListener('click',e=>{
    case'newTask':ui.tab='beds';ui.bed=null;render();openScanner();break;
    case'scan':openScanner();break;
    case'startHere':if(isVerified(id))activitySheet(id);else startGateScan(id,()=>activitySheet(id));break;
-   case'scoutHere':ui.scout={bed:id,act:'',sev:null,value:'',note:'',photo:null};ui.tab='scout';render();break;
+   case'scoutHere':ui.scout={bed:id,act:'',sev:null,value:'',note:'',photos:[]};ui.tab='scout';render();break;
    case'pickAct':{const A=actBy(id),C=S.cohorts[sh.bedId];
      if(A.phase==='Planting'&&(!C||C.stage!=='PRE_PLANTING'||C.ver===false)){toast('Planting needs a cohort on this bed with the bed verified ready by a manager');break}
      if(A.phase==='Harvest'&&!(C&&C.stage==='HARVEST_READY')){toast('Harvest needs the crop verified mature by a manager');break}
@@ -727,6 +760,10 @@ document.addEventListener('click',e=>{
    case'flag':sh.note=$('#cn').value;sh.flag=!sh.flag;if(!sh.tote)sh.qty=$('#cq2')?.value??sh.qty;drawComplete();break;
    case'finish':sh.note=$('#cn').value;if(!sh.tote&&$('#cq2'))sh.qty=$('#cq2').value;finish();break;
    case'close':closeSheet();break;
+   case'viewPhoto':{const src=t.querySelector('img').getAttribute('src');
+     openSheet(`<div class="hd"><h2>Photo</h2><button class="btn ghost sm" data-a="close">Close</button></div><img src="${esc(src)}" alt="Photo" style="width:100%;height:auto;border-radius:12px">${/^https?:/.test(src)?`<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Open full size</a>`:''}`);break}
+   case'delSheetPhoto':sh.note=$('#cn')?.value??sh.note;if(!sh.tote&&$('#cq2'))sh.qty=$('#cq2').value;sh.photos.splice(+id,1);drawComplete();break;
+   case'delScoutPhoto':ui.scout.photos.splice(+id,1);render();break;
    case'sq':{const[k,v]=id.split(':');sh.ans[k]=+v;document.querySelectorAll(`[data-a="sq"][data-id^="${k}:"]`).forEach(x=>x.setAttribute('aria-pressed',x.dataset.id===id));break}
    case'sact':{ui.scout.act=id;ui.scout.sev=null;ui.scout.value='';render();break}
    case'sev':ui.scout.sev=+id;render();break;
@@ -736,8 +773,8 @@ document.addEventListener('click',e=>{
      if(!d.bed||!A){toast('Choose a bed and what you are checking');break}
      if(isMeasure(A)&&(d.value===''||isNaN(Number(d.value)))){toast('Enter the reading');break}
      if(!isMeasure(A)&&d.sev===null){toast('Choose a result');break}
-     const o={id:'SCT-'+Date.now(),workerId:S.user.id,bedId:d.bed,cohortId:S.cohorts[d.bed]?.id||null,actName:A.name,actType:A.type,sev:d.sev,value:isMeasure(A)?Number(d.value):'',unit:isMeasure(A)?(A.unit||''):'',note:d.note,photo:d.photo,at:Date.now()};
-     S.scouts.push(o);enqueue('wScout',{id:o.id,bedId:o.bedId,actName:o.actName,actType:o.actType,sev:o.sev,value:o.value,unit:o.unit,note:o.note,photo:o.photo,at:o.at});
+     const o={id:'SCT-'+Date.now(),workerId:S.user.id,bedId:d.bed,cohortId:S.cohorts[d.bed]?.id||null,actName:A.name,actType:A.type,sev:d.sev,value:isMeasure(A)?Number(d.value):'',unit:isMeasure(A)?(A.unit||''):'',note:d.note,photos:d.photos.slice(),at:Date.now()};
+     S.scouts.push(o);enqueue('wScout',{id:o.id,bedId:o.bedId,actName:o.actName,actType:o.actType,sev:o.sev,value:o.value,unit:o.unit,note:o.note,photo:o.photos[0]||null,photos:o.photos,at:o.at});
      ui.scout=null;render();toast('Finding saved');break}
    case'submitIssue':{const d=ui.issue;if(!d.cat||!d.note.trim()){toast('Choose a category and describe the problem');break}
      S.issues.push({id:'ISS-'+Date.now(),workerId:S.user.id,bedId:d.bed||null,cat:d.cat,note:d.note,ask:d.ask,at:Date.now()});
@@ -789,10 +826,10 @@ document.addEventListener('change',e=>{
   else if(i==='is-bed')ui.issue.bed=e.target.value;
   else if(i==='logAct'){ui.logAct=e.target.value;const el=$('#logbody');if(el)el.innerHTML=logBodyHtml()}
   else if(i==='logBay'){ui.logBay=e.target.value;const el=$('#logbody');if(el)el.innerHTML=logBodyHtml()}
-  else if((i==='sc-photo'||i==='q-photo')&&e.target.files[0]){
-    const sheet=sh;
-    const f=e.target.files[0],r=new FileReader();
-    r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,480/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const url=c.toDataURL('image/jpeg',.7);if(i==='q-photo'){sheet.photo=url;const t=document.getElementById('q-thumb');if(t){t.src=url;t.hidden=false}}else{ui.scout.photo=url;render()}};im.src=r.result};r.readAsDataURL(f);
+  else if((i==='sc-photo'||i==='q-photo')&&e.target.files.length){
+    const input=e.target,files=[...input.files];input.value='';   // copy the picks first, then clear so the same photo can be picked again
+    if(i==='q-photo'){sh.note=$('#cn')?.value??sh.note;if(!sh.tote&&$('#cq2'))sh.qty=$('#cq2').value;addPhotos(files,sh.photos,drawComplete)}
+    else addPhotos(files,ui.scout.photos,render);
   }
 });
 /* ---------- server link (Apps Script web app on the VPOS-GH workbook) ---------- */
