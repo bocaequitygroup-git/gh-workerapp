@@ -230,7 +230,7 @@ function clearAuth(){
 }
 function loadData(id){
   let d={};try{d=JSON.parse(localStorage.getItem(DKEY(id))||'{}')||{}}catch(e){}
-  S.sessions=(d.sessions||[]).filter(s=>!s.demo);S.cohorts=d.cohorts||{};S.log=d.log||[];S.scouts=d.scouts||[];S.issues=d.issues||[];
+  S.sessions=(d.sessions||[]).filter(s=>!s.demo);S.cohorts=d.cohorts||{};S.log=d.log||[];S.scouts=d.scouts||[];S.issues=d.issues||[];S.holds=d.holds||{};S.reScout=d.reScout||[];
   S.fertLogs=d.fertLogs||[];
   S.handed=d.handed||[];S.queue=d.queue||[];S.ref=d.ref||null;
   if(S.ref)Object.assign(D,S.ref);
@@ -473,6 +473,7 @@ function bedsView(){
 function bedView(){
   const b=bedBy(ui.bed);if(!b){ui.tab='beds';return bedsView()}
   const c=S.cohorts[b.id];
+  const hold=(S.holds||{})[b.id], rs=(S.reScout||[]).filter(x=>x.bedId===b.id);
   const hist=S.log.filter(l=>l.bedId===b.id).slice(-6).reverse(), sc=S.scouts.filter(x=>x.bedId===b.id).slice(-3).reverse();
   const days=c&&c.planted?Math.floor((Date.now()-Date.parse(c.dob))/864e5):0;
   return `<div class="stitle"><button class="btn ghost sm" data-a="tab" data-id="beds" style="align-self:flex-start">← Beds</button>${refreshBtn()}</div>
@@ -481,7 +482,9 @@ function bedView(){
   </div>
   ${infraIrrHtml(b,c)}
   ${S.sessions.some(s=>s.bedId===b.id&&s.status==='ASSIGNED')?`<section class="sec"><h2>Assigned to you here</h2><div class="list">${S.sessions.filter(s=>s.bedId===b.id&&s.status==='ASSIGNED').map(s=>`<button class="item" data-a="startAssigned" data-id="${s.id}"><div class="grow"><div class="t">${esc(actBy(s.actId).name)}</div><div class="s">${esc(actBy(s.actId).phase)}</div>${descHtml(actBy(s.actId))}${raHtml(s)}</div>${startTag(s.bedId)}</button>`).join('')}</div></section>`:''}
-  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}">${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
+  ${hold?`<div class="card"><b>On hold</b><div>${esc(hold.note||'Quarantine')}. Routine work is paused until a manager clears the hold.</div></div>`:''}
+  ${rs.map(x=>`<div class="card"><b>Re-scout requested</b><div>${esc(x.note||'Please send a clearer note, count or photo.')}${x.recheck?' · re-check by '+esc(x.recheck):''}</div></div>`).join('')}
+  <div class="btns"><button class="btn pri" data-a="startHere" data-id="${b.id}" ${hold?'disabled':''}>${isVerified(b.id)?'Start task here':'Scan plaque to start'}</button><button class="btn" data-a="scoutHere" data-id="${b.id}">Scout</button></div>
   
   <section class="sec"><h2>Recent work</h2>${hist.length?`<div class="list">${hist.map(l=>{const a=actByName(l.act),t=a&&a.id?esc(a.id)+': '+esc(a.name):esc(l.act);return `<div class="item"><div class="grow"><div class="t">${t}</div><div class="s">${esc(l.worker)} · ${new Date(l.end).toLocaleDateString()} · ${l.min} min${l.qty?' · '+esc(l.qty):''}</div>${descHtml(a)}</div></div>`}).join('')}</div>`:'<div class="empty">No work logged on this bed yet.</div>'}</section>
   ${sc.length?`<section class="sec"><h2>Scout findings</h2><div class="list">${sc.map(x=>`<div class="item"><div class="grow"><div class="t">${esc(scoutTitle(x))}</div><div class="s">${new Date(x.at).toLocaleDateString()}${x.note?' · '+esc(x.note):''}</div></div><span class="tag ${x.sev>=3?'bad':x.sev===0?'':'sun'}">${esc(scoutResult(x))}</span></div>`).join('')}</div></section>`:''}`;
@@ -529,7 +532,7 @@ function connPill(){
 function resolveBed(raw){
   const s=String(raw||'').trim(),reg=D.qr&&(D.qr[s]||D.qr[s.toUpperCase()]);
   if(reg&&bedBy(reg))return{bed:reg,code:D.qr[s]?s:s.toUpperCase()};
-  const m=s.toUpperCase().match(/GH-?(\d)-?([RBG])-?(\d{1,2})/);
+  const m=s.toUpperCase().match(/GH-?(\d)-?([RBGPS])-?(\d{1,2})/);
   if(m){const id=`GH-${m[1]}-${m[2]}${m[3].padStart(2,'0')}`;if(bedBy(id))return{bed:id}}
   return null;
 }
@@ -897,6 +900,7 @@ function actIdByName(n){
 }
 function applySync(r){
   D.beds=r.beds;D.bays=r.bays;D.qr=r.qr||{};if(r.acts.length)D.acts=r.acts;
+  S.holds=r.holds||{};S.reScout=r.reScout||[];
   S.ref={beds:D.beds,bays:D.bays,acts:D.acts,qr:D.qr};
   if(!D.bays.find(b=>b.id===ui.bay)&&D.bays[0])ui.bay=D.bays[0].id;
   const pend=new Set(S.queue.map(q=>q.p.sessionId).filter(Boolean)),pid=new Set(S.queue.map(q=>q.p.id).filter(Boolean));
