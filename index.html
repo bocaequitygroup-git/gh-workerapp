@@ -294,7 +294,7 @@ async function doRefresh(){
   ui.refreshing=true;render();
   try{await pull()}finally{ui.refreshing=false;render()}
 }
-function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,Math.min(6000,2600+Math.max(0,m.length-40)*35))}
 function openSheet(html){const s=$('#sheet');s.innerHTML='<div class="sheet" role="dialog" aria-modal="true">'+html+'</div>';s.hidden=false}
 function closeSheet(){stopScan();gate=null;$('#sheet').hidden=true;$('#sheet').innerHTML='';sh=null}
 let sh=null; // sheet working state
@@ -312,6 +312,7 @@ function loginView(){
    <div class="field"><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="Your PIN" maxlength="8"></div>
    <div id="lerr" class="tag bad" ${ui.loginMsg?'':'hidden'}>${esc(ui.loginMsg||'')}</div>
    <button class="btn pri" type="submit">Sign in</button></form>
+  <p class="muted center" style="font-size:13px;max-width:320px">Battery dying, or need to hand off this phone? Any task you had running keeps timing on the server. Sign in here with your own Worker ID and PIN on any phone to pick it back up or mark it complete.</p>
   </div>`;
 }
 const fmtAt=t=>t?new Date(t).toLocaleString([],{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
@@ -763,7 +764,7 @@ document.addEventListener('click',e=>{
    case'refresh':doRefresh();break;
    case'doneAll':ui.doneAll=!ui.doneAll;render();break;
    case'logRange':ui.logRange=id;render();break;
-   case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div>`);break;
+   case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div><p class="muted" style="font-size:13px">Signing out does not stop a running task — it keeps timing on the server. Sign back in from any phone with your Worker ID and PIN to resume or finish it.</p>`);break;
    case'tab':ui.tab=id;ui.bed=null;render();scrollTo(0,0);break;
    case'bay':ui.bay=id;render();break;
    case'openBed':ui.bed=id;render();scrollTo(0,0);break;
@@ -812,7 +813,11 @@ document.addEventListener('click',e=>{
      {const o=S.issues[S.issues.length-1];enqueue('wIssue',{id:o.id,bedId:o.bedId,cat:o.cat,note:o.note,ask:o.ask,at:o.at})}
      ui.issue=null;render();toast(d.ask?'Sent. A manager has been asked to step in':'Report saved');break}
    case'conn':{closeSheet();const q=S.queue.filter(x=>x.u===S.user?.id).length;toast(!ui.online?'Offline. '+(q?q+' change(s) will sync when you are back online':'Changes will sync when you are back online'):q?'Syncing '+q+' change(s)':'Connected to the ranch workbook');pull(true);break}
-   case'logout':{closeSheet();if(liveAll().length){toast('Complete or finish your tasks before signing out');break}if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();break}
+   case'logout':{closeSheet();if(S.queue.some(x=>x.u===S.user.id)){toast('Some changes have not synced yet. Connect to the internet first.');break}
+    const live=liveAll();   // read before S.user is cleared below; nothing here is stopped or paused
+    api('wLogout');save();clearAuth();S.user=null;S.token=null;ui={...ui,tab:'today',bed:null,loginMsg:'',remember:false,scan:null};render();
+    toast(live.length?'Signed out. '+(live.length>1?'Your running tasks keep':'Your running task keeps')+' timing on the server — sign in on any phone with your Worker ID and PIN to pick '+(live.length>1?'them':'it')+' up.':'Signed out');
+    break}
   }
 });
 document.addEventListener('submit',async e=>{
