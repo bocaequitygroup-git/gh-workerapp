@@ -606,36 +606,88 @@ async function openScanner(){
 }
 function paintTop(){const logged=!!S.user;const logo='<div class="logo" aria-hidden="true">GH</div>';
  $('#top').innerHTML=logged?`${logo}<div class="brand">GH Worker<small>${esc(S.user.name)}</small></div>${connPill()}<button class="burger" data-a="menu" aria-label="Menu">&#9776;</button>`:`${logo}<div class="brand">GH Worker App</div>${connPill()}`;}
-/* ---------- Irrigation (Phase 3, slice 1): read-only queue. Starting runs and valve timestamps come in a later slice. ---------- */
+/* ---------- Irrigation (Phase 3). Start and manual valve are online-only. Inspections and tickets may queue. ---------- */
 const IRR_STATE_LABEL={READY:'Ready to start',NOT_STARTED:'Ready to start',RUNNING:'Running',AWAITING_INSPECTION:'Awaiting bed inspection',INSPECTED_PASS:'Inspected: PASS',INSPECTED_SHORTFALL:'Inspected: SHORTFALL'};
 const IRR_ORDER=['RUNNING','AWAITING_INSPECTION','READY','INSPECTED_SHORTFALL','INSPECTED_PASS'];
 const IRR_RUN={SCHEDULED:'Scheduled run',MANAGER_DIRECTED:'Manager-directed run',MANUAL_TOPUP:'Manual top-up'};
+const IRR_OFFLINE='Offline \u2014 reconnect to start or operate valves';
 function irrState(a){const last=(a.executions||[]).slice(-1)[0];const s=last?last.state:'READY';return s==='NOT_STARTED'?'READY':s}
+/** The inspection result waiting in the queue for this activity, or ''. */
+function irrPending(a){const q=S.queue.find(x=>x.k==='recordInspectionResult'&&x.p&&x.p.activity_id===a.activity_id);return q?q.p.result:''}
+function irrActions(a,st,last){
+  const off=!ui.online,id=esc(a.activity_id),bed=esc(a.bed_id||''),ex=esc(last&&last.execution_id||'');
+  let b='';
+  if(st==='READY'){
+    if(!a.bed_id)b+='<span class="muted" style="font-size:13px">No bed on record. Ask a manager.</span>';
+    else if(isVerified(a.bed_id))b+=`<button class="btn start" data-a="irrStart" data-id="${id}" data-bed="${bed}" ${off?'disabled':''}>&#9654; Start run</button>`;
+    else b+=`<button class="btn" data-a="irrScan" data-bed="${bed}">&#128247; Scan bed QR to start</button>`;
+  }
+  if(st==='RUNNING'){
+    const open=!!(last&&last.worker_manual_open_ts_utc);
+    b+=`<button class="btn" data-a="irrValve" data-id="${id}" data-ex="${ex}" data-ev="${open?'CLOSE':'OPEN'}" ${off?'disabled':''}>${open?'Close manual valve':'Open manual valve'}</button>`;
+  }
+  if(st==='AWAITING_INSPECTION')b+=['PASS','SHORTFALL'].map(r=>`<button class="btn" data-a="irrInspect" data-id="${id}" data-ex="${ex}" data-res="${r}">${r}</button>`).join('');
+  b+=`<button class="btn line" data-a="irrTicket" data-id="${id}" data-bed="${bed}">Request more water</button>`;
+  return (off&&(st==='READY'||st==='RUNNING')?`<div class="muted" style="font-size:13px">${IRR_OFFLINE}</div>`:'')+`<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${b}</div>`;
+}
 function irrCard(a){
-  const last=(a.executions||[]).slice(-1)[0], st=irrState(a);
+  const last=(a.executions||[]).slice(-1)[0], st=irrState(a), pend=irrPending(a);
   const bits=[a.authorized_volume_gal!==''&&a.authorized_volume_gal!=null?a.authorized_volume_gal+' gal':'',a.authorized_duration_sec!==''&&a.authorized_duration_sec!=null?a.authorized_duration_sec+' s':''].filter(Boolean);
   const where=[a.bed_id,a.bay_id?'Bay '+a.bay_id:'',a.crop].filter(Boolean).map(esc).join(' &middot; ')||esc(a.zone_id||'');
+  const status=pend?`<b>Inspected: ${esc(pend)}</b> <span class="tag sun">Pending sync</span>`:`<b>${esc(IRR_STATE_LABEL[st]||st)}</b>`;
   return `<div class="item"><div class="grow"><div class="t">${esc(IRR_RUN[a.run_kind]||a.run_kind||'Run')} <span class="muted">${esc(a.activity_id)}</span></div>`+
     `<div class="muted" style="font-size:13px">${where}</div>`+
-    (bits.length||a.reason_code?`<div class="muted" style="font-size:13px">${esc(bits.join(' · '))}${a.reason_code?(bits.length?' · ':'')+esc(a.reason_code):''}</div>`:'')+
+    (bits.length||a.reason_code?`<div class="muted" style="font-size:13px">${esc(bits.join(' \u00b7 '))}${a.reason_code?(bits.length?' \u00b7 ':'')+esc(a.reason_code):''}</div>`:'')+
     (last&&last.activity_started_ts_utc?`<div class="muted" style="font-size:12px">Started ${esc(last.activity_started_ts_utc)}</div>`:'')+
-    `<div style="font-size:13px"><b>${esc(IRR_STATE_LABEL[st]||st)}</b> · <span class="muted">PLC: waiting for PLC (not connected)</span></div></div></div>`;
+    `<div style="font-size:13px">${status} &middot; <span class="muted">PLC: waiting for PLC (not connected)</span></div>`+
+    irrActions(a,pend?'PENDING':st,last)+`</div></div>`;
 }
 function irrView(){
   const d=ui.irr;
-  const head=`<section class="sec"><div class="row"><h2>Irrigation</h2><button class="btn line" data-a="irrRefresh" ${d&&d.busy?'disabled':''}>${d&&d.busy?'Loading…':'Refresh'}</button></div><p class="muted" style="font-size:13px">Irrigation work assigned to you. Read-only for now: starting runs and valve timestamps come in a later update.</p></section>`;
-  if(!d||(d.busy&&!d.rows.length))return head+'<section class="sec"><p class="muted">Loading…</p></section>';
-  if(d.err)return head+`<section class="sec"><div class="item"><div class="grow"><div class="t">${esc(d.err)}</div></div></div></section>`;
+  const head=`<section class="sec"><div class="row"><h2>Irrigation</h2><button class="btn line" data-a="irrRefresh" ${d&&d.busy?'disabled':''}>${d&&d.busy?'Loading\u2026':'Refresh'}</button></div>`+
+    (d&&d.offline?`<p class="muted" style="font-size:13px">Offline. Showing the last loaded irrigation work.</p>`:'')+
+    (d&&d.err?`<p style="font-size:13px;color:var(--bad)">${esc(d.err)}</p>`:'')+
+    `<p class="muted" style="font-size:13px">Starts and manual valve times are sent only while connected. Inspections and requests can wait on this phone.</p></section>`;
+  if(!d||(d.busy&&!d.rows.length))return head+'<section class="sec"><p class="muted">Loading\u2026</p></section>';
   if(!d.rows.length)return head+'<section class="sec"><p class="muted">No irrigation work is assigned to you.</p></section>';
   const groups={};d.rows.forEach(a=>{const s=irrState(a);(groups[s]=groups[s]||[]).push(a)});
   return head+IRR_ORDER.filter(s=>groups[s]).map(s=>`<section class="sec"><div class="eyebrow">${esc(IRR_STATE_LABEL[s]||s)} &middot; ${groups[s].length}</div><div class="list">${groups[s].map(irrCard).join('')}</div></section>`).join('');
 }
 async function loadIrr(){
-  ui.irr={rows:(ui.irr&&ui.irr.rows)||[],busy:true,err:''};render();
+  const prev=(ui.irr&&ui.irr.rows)||[];
+  ui.irr={rows:prev,busy:true,err:'',offline:false};render();
   const r=await api('getWorkerIrrigationQueueView');
   if(r.code==='AUTH'){expire();return}
-  ui.irr=r.ok?{rows:r.activities||[],busy:false,err:''}:{rows:[],busy:false,err:r.code==='NET'?'Cannot reach the server. Irrigation work needs a connection.':'Could not load irrigation work: '+(r.error||'no answer')};
+  if(r.ok)ui.irr={rows:r.activities||[],busy:false,err:'',offline:false};
+  else if(r.code==='NET'){ui.online=false;ui.irr={rows:prev,busy:false,err:'',offline:true}}
+  else ui.irr={rows:prev,busy:false,err:'Could not load irrigation work: '+(r.error||'no answer'),offline:false};
   render();
+}
+async function irrStart(actId,bed){
+  if(!ui.online){toast(IRR_OFFLINE);return}
+  if(!isVerified(bed)){toast('Scan the bed QR first.');return}
+  const r=await api('startIrrigationRun',{activity_id:actId,plaque_code:ui.scan.code});
+  if(r.code==='AUTH'){expire();return}
+  if(r.code==='NET'){ui.online=false;toast('Cannot reach the server. Nothing was started.');render();return}
+  if(!r.ok){toast('Not started: '+(r.error||'no answer'));loadIrr();return}
+  ui.scan=null;ui.online=true;toast(r.replay?'This run was already started':'Run started');loadIrr();
+}
+async function irrValve(actId,exId,ev){
+  if(!ui.online){toast(IRR_OFFLINE);return}
+  const r=await api('recordManualValve',{activity_id:actId,execution_id:exId,event:ev});
+  if(r.code==='AUTH'){expire();return}
+  if(r.code==='NET'){ui.online=false;toast('Cannot reach the server. Nothing was recorded.');render();return}
+  toast(r.ok?(ev==='OPEN'?'Manual valve open time recorded':'Manual valve close time recorded'):'Not recorded: '+(r.error||'no answer'));
+  loadIrr();
+}
+function irrInspect(actId,exId,res){
+  enqueue('recordInspectionResult',{activity_id:actId,execution_id:exId,result:res});
+  toast('Saved: '+res+'. It sends now, or when you are connected.');
+}
+function irrTicket(actId,bed){
+  if(!bed){toast('No bed on record for this activity.');return}
+  enqueue('wIssue',{id:'ISS-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),at:Date.now(),bedId:bed,cat:'Irrigation / fertigation',note:'Request more water for '+actId,ask:true});
+  toast('Request sent to the manager.');
 }
 function render(){
   const logged=!!S.user;
@@ -793,6 +845,11 @@ document.addEventListener('click',e=>{
    case'fillw':ui.wid=id;$('#wid').value=id;$('#pin').focus();break;
    case'refresh':doRefresh();break;
    case'irrRefresh':loadIrr();break;
+   case'irrScan':startGateScan(t.dataset.bed,()=>{toast('Bed verified. Tap Start run.')});break;
+   case'irrStart':irrStart(id,t.dataset.bed);break;
+   case'irrValve':irrValve(id,t.dataset.ex,t.dataset.ev);break;
+   case'irrInspect':irrInspect(id,t.dataset.ex,t.dataset.res);break;
+   case'irrTicket':irrTicket(id,t.dataset.bed);break;
    case'doneAll':ui.doneAll=!ui.doneAll;render();break;
    case'logRange':ui.logRange=id;render();break;
    case'menu':openSheet(`<div class="hd"><h2>Menu</h2><button class="btn sm" data-a="close">Close</button></div><div class="btns"><button class="btn" data-a="conn">Sync status</button><button class="btn bad" data-a="logout">Sign out</button></div>`);break;
@@ -924,7 +981,7 @@ async function flush(){
       if(isBusy(r)){toast('Workbook is busy. Your work is saved on this phone and will be sent shortly.');retrySoon();break}
       S.queue.splice(i,1);if(q.k==='wStart')S.sessions=S.sessions.filter(x=>x.id!==q.p.sessionId);save();toast('Not saved: '+r.error);pull();
     }
-  }finally{flushing=false;if(S.user)softRender()}
+  }finally{flushing=false;if(S.user){if(ui.tab==='irr')loadIrr();else softRender()}}
 }
 function actIdByName(n){
   const k=String(n||'').trim().toLowerCase(),a=D.acts.find(x=>x.name.toLowerCase()===k);if(a)return a.id;
