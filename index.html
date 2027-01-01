@@ -230,7 +230,8 @@ function clearAuth(){
 }
 function loadData(id){
   let d={};try{d=JSON.parse(localStorage.getItem(DKEY(id))||'{}')||{}}catch(e){}
-  S.sessions=(d.sessions||[]).filter(s=>!s.demo);S.cohorts=d.cohorts||{};S.log=d.log||[];S.scouts=d.scouts||[];S.issues=d.issues||[];S.holds=d.holds||{};S.reScout=d.reScout||[];
+  S.sessions=(d.sessions||[]).filter(s=>!s.demo&&!String(s.id).startsWith('IRS-'));   // irrigation runs are handled on the irrigation screen
+ S.cohorts=d.cohorts||{};S.log=d.log||[];S.scouts=d.scouts||[];S.issues=d.issues||[];S.holds=d.holds||{};S.reScout=d.reScout||[];
   S.fertLogs=d.fertLogs||[];
   S.handed=d.handed||[];S.queue=d.queue||[];S.ref=d.ref||null;
   if(S.ref)Object.assign(D,S.ref);
@@ -632,12 +633,14 @@ function irrActions(a,st,last){
   b+=`<button class="btn line" data-a="irrTicket" data-id="${id}" data-bed="${bed}">Request more water</button>`;
   return (off&&(st==='READY'||st==='RUNNING')?`<div class="muted" style="font-size:13px">${IRR_OFFLINE}</div>`:'')+`<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${b}</div>`;
 }
+setInterval(()=>document.querySelectorAll('[data-cutoff]').forEach(n=>{if(Date.now()<+n.dataset.cutoff)return;n.textContent='CLOSE THE VALVE NOW';n.style.color='#c62828';if(navigator.vibrate)navigator.vibrate([500,200,500])}),1000);
 function irrCard(a){
   const last=(a.executions||[]).slice(-1)[0], st=irrState(a), pend=irrPending(a);
   const bits=[a.authorized_volume_gal!==''&&a.authorized_volume_gal!=null?a.authorized_volume_gal+' gal':'',a.authorized_duration_sec!==''&&a.authorized_duration_sec!=null?a.authorized_duration_sec+' s':''].filter(Boolean);
   const where=[a.bed_id,a.bay_id?'Bay '+a.bay_id:'',a.crop].filter(Boolean).map(esc).join(' &middot; ')||esc(a.zone_id||'');
   const status=pend?`<b>Inspected: ${esc(pend)}</b> <span class="tag sun">Pending sync</span>`:`<b>${esc(IRR_STATE_LABEL[st]||st)}</b>`;
-  return `<div class="item"><div class="grow"><div class="t">${esc(IRR_RUN[a.run_kind]||a.run_kind||'Run')} <span class="muted">${esc(a.activity_id)}</span></div>`+
+  const open=last&&!last.worker_manual_closed_ts_utc&&Date.parse(last.worker_manual_open_ts_utc),cut=open&&Number(a.authorized_duration_sec)>0?open+a.authorized_duration_sec*1000:0;
+  return `<div class="item"><div class="grow">${cut?`<b data-cutoff="${cut}">Close valve at ${new Date(cut).toLocaleTimeString()}</b>`:''}<div class="t">${esc(IRR_RUN[a.run_kind]||a.run_kind||'Run')} <span class="muted">${esc(a.activity_id)}</span></div>`+
     `<div class="muted" style="font-size:13px">${where}</div>`+
     (bits.length||a.reason_code?`<div class="muted" style="font-size:13px">${esc(bits.join(' \u00b7 '))}${a.reason_code?(bits.length?' \u00b7 ':'')+esc(a.reason_code):''}</div>`:'')+
     (last&&last.activity_started_ts_utc?`<div class="muted" style="font-size:12px">Started ${esc(last.activity_started_ts_utc)}</div>`:'')+
@@ -998,7 +1001,7 @@ function applySync(r){
   S.ref={beds:D.beds,bays:D.bays,acts:D.acts,qr:D.qr};
   if(!D.bays.find(b=>b.id===ui.bay)&&D.bays[0])ui.bay=D.bays[0].id;
   const pend=new Set(S.queue.map(q=>q.p.sessionId).filter(Boolean)),pid=new Set(S.queue.map(q=>q.p.id).filter(Boolean));
-  const fresh=r.sessions.filter(x=>!pend.has(x.id)&&x.startAt!==null||x.status==='ASSIGNED'&&!pend.has(x.id)).map(x=>({id:x.id,workerId:x.workerId,managerId:x.managerId,byName:x.byName||'',assignedAt:x.assignedAt||null,bedId:x.bedId,actId:actIdByName(x.actName),status:x.status,startAt:x.startAt,endAt:x.endAt,pauses:x.pauses,cropId:x.cropId||undefined,qtyText:x.qtyText,ra:x.ra||undefined}));
+  const fresh=r.sessions.filter(x=>!String(x.id).startsWith("IRS-")).filter(x=>!pend.has(x.id)&&x.startAt!==null||x.status==='ASSIGNED'&&!pend.has(x.id)).map(x=>({id:x.id,workerId:x.workerId,managerId:x.managerId,byName:x.byName||'',assignedAt:x.assignedAt||null,bedId:x.bedId,actId:actIdByName(x.actName),status:x.status,startAt:x.startAt,endAt:x.endAt,pauses:x.pauses,cropId:x.cropId||undefined,qtyText:x.qtyText,ra:x.ra||undefined}));
   S.sessions=fresh.concat(S.sessions.filter(x=>pend.has(x.id)));
   S.cohorts=r.cohorts;S.log=r.log;S.handed=r.handedOff||[];
   S.scouts=r.scouts.concat(S.scouts.filter(x=>pid.has(x.id)));
