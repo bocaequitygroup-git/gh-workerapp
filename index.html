@@ -626,7 +626,9 @@ function irrActions(a,st,last){
     const open=!!(last&&last.worker_manual_open_ts_utc);
     b+=`<button class="btn" data-a="irrValve" data-id="${id}" data-ex="${ex}" data-ev="${open?'CLOSE':'OPEN'}" ${off?'disabled':''}>${open?'Close manual valve':'Open manual valve'}</button>`;
   }
-  if(st==='AWAITING_INSPECTION')b+=['PASS','SHORTFALL'].map(r=>`<button class="btn" data-a="irrInspect" data-id="${id}" data-ex="${ex}" data-res="${r}">${r}</button>`).join('');
+  const late=st==='AWAITING_INSPECTION'&&((a.executions||[]).slice(-1)[0]||{}).overrun_reason_needed;
+  if(late)b+=`<button class="btn" data-a="irrOverrun" data-id="${id}" data-ex="${ex}">Give late-close reason</button>`;
+  else if(st==='AWAITING_INSPECTION')b+=['PASS','SHORTFALL'].map(r=>`<button class="btn" data-a="irrInspect" data-id="${id}" data-ex="${ex}" data-res="${r}">${r}</button>`).join('');
   b+=`<button class="btn line" data-a="irrTicket" data-id="${id}" data-bed="${bed}">Request more water</button>`;
   return (off&&(st==='READY'||st==='RUNNING')?`<div class="muted" style="font-size:13px">${IRR_OFFLINE}</div>`:'')+`<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">${b}</div>`;
 }
@@ -672,14 +674,16 @@ async function irrStart(actId,bed){
   if(!r.ok){toast('Not started: '+(r.error||'no answer'));loadIrr();return}
   ui.scan=null;ui.online=true;toast(r.replay?'This run was already started':'Run started');loadIrr();
 }
-async function irrValve(actId,exId,ev){
+async function irrValve(actId,exId,ev,reason){
   if(!ui.online){toast(IRR_OFFLINE);return}
-  const r=await api('recordManualValve',{activity_id:actId,execution_id:exId,event:ev});
+  const r=await api('recordManualValve',{activity_id:actId,execution_id:exId,event:ev,overrun_reason:reason||''});
   if(r.code==='AUTH'){expire();return}
   if(r.code==='NET'){ui.online=false;toast('Cannot reach the server. Nothing was recorded.');render();return}
   toast(r.ok?(ev==='OPEN'?'Manual valve open time recorded':'Manual valve close time recorded'):'Not recorded: '+(r.error||'no answer'));
+  if(r.ok&&r.overrun_reason_required&&!reason){const why=(prompt(r.message)||'').trim();if(why)return irrValve(actId,exId,ev,why)}
   loadIrr();
 }
+function irrOverrun(actId,exId){const why=(prompt('Why did the valve close late?')||'').trim();if(why)irrValve(actId,exId,'CLOSE',why)}
 function irrInspect(actId,exId,res){
   enqueue('recordInspectionResult',{activity_id:actId,execution_id:exId,result:res});
   toast('Saved: '+res+'. It sends now, or when you are connected.');
@@ -848,6 +852,7 @@ document.addEventListener('click',e=>{
    case'irrScan':startGateScan(t.dataset.bed,()=>{toast('Bed verified. Tap Start run.')});break;
    case'irrStart':irrStart(id,t.dataset.bed);break;
    case'irrValve':irrValve(id,t.dataset.ex,t.dataset.ev);break;
+   case'irrOverrun':irrOverrun(id,t.dataset.ex);break;
    case'irrInspect':irrInspect(id,t.dataset.ex,t.dataset.res);break;
    case'irrTicket':irrTicket(id,t.dataset.bed);break;
    case'doneAll':ui.doneAll=!ui.doneAll;render();break;
